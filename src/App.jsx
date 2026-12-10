@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowsClockwise,
   ArrowsDownUp,
+  Bicycle,
   Car,
   Cloud,
   CloudFog,
@@ -31,7 +32,7 @@ import { reverseGeocode } from './api/geocode.js'
 import { getPois } from './api/pois.js'
 import { optimizeStops } from './api/routing.js'
 import { findEateries } from './api/food.js'
-import { addMinutes, cheapestInsertion, fmtMin, uid } from './lib/geo.js'
+import { MODES, addMinutes, cheapestInsertion, fmtMin, uid } from './lib/geo.js'
 import { MEAL, mealSpot, mealsInTrip, pickEatery } from './lib/meals.js'
 import { fitToTime } from './lib/fit.js'
 import { buildIcs, downloadIcs } from './lib/ics.js'
@@ -80,6 +81,20 @@ export default function App() {
 
   const deck = useDeck(pois.list, trip, waypoints, ctx)
   const [ideaId, setIdeaId] = useState(null)
+  // Phones: the panel is a bottom sheet with Plan / Ideas tabs. Scrolling it
+  // down shrinks the map so there's room to read; back at the top, it grows.
+  const [tab, setTab] = useState('plan')
+  const [sheetTall, setSheetTall] = useState(false)
+  const panelRef = useRef(null)
+  const onPanelScroll = (e) => {
+    const y = e.currentTarget.scrollTop
+    if (y > 60 && !sheetTall) setSheetTall(true)
+    else if (y < 8 && sheetTall) setSheetTall(false)
+  }
+  const switchTab = (t) => {
+    setTab(t)
+    panelRef.current?.scrollTo({ top: 0 })
+  }
   const focusIdea = deck.find((p) => p.id === ideaId) || deck[0]
 
   // Short status message; pass `undo` to offer an Undo button (kept up longer).
@@ -296,8 +311,8 @@ export default function App() {
   const corridor = trip.end && trip.endMode === 'point'
 
   return (
-    <div className="app">
-      <aside className="panel">
+    <div className={`app ${sheetTall ? 'sheet-tall' : ''}`}>
+      <aside className="panel" ref={panelRef} onScroll={onPanelScroll} data-tab={trip.start ? tab : 'plan'}>
         <header className="brand">
           <h1>Wander</h1>
           {trip.start && (
@@ -307,6 +322,17 @@ export default function App() {
             </div>
           )}
         </header>
+
+        {trip.start && (
+          <nav className="tabs" role="tablist" aria-label="Panel">
+            <button role="tab" aria-selected={tab === 'plan'} className={tab === 'plan' ? 'on' : ''} onClick={() => switchTab('plan')}>
+              Plan{trip.stops.length > 0 && <span className="count">{trip.stops.length}</span>}
+            </button>
+            <button role="tab" aria-selected={tab === 'ideas'} className={tab === 'ideas' ? 'on' : ''} onClick={() => switchTab('ideas')}>
+              Ideas{deck.length > 0 && <span className="count">{deck.length}</span>}
+            </button>
+          </nav>
+        )}
 
         {trip.start && <NowCard trip={trip} waypoints={waypoints} schedule={schedule} now={now} onCheckin={checkIn} />}
 
@@ -394,8 +420,11 @@ export default function App() {
                 </button>
               </div>
               <div className="seg" role="group" aria-label="Travel mode">
-                <button className={trip.mode === 'car' ? 'on' : ''} onClick={() => dispatch({ type: 'set', key: 'mode', value: 'car' })} aria-pressed={trip.mode === 'car'}><Car size={14} /> Drive</button>
-                <button className={trip.mode === 'foot' ? 'on' : ''} onClick={() => dispatch({ type: 'set', key: 'mode', value: 'foot' })} aria-pressed={trip.mode === 'foot'}><PersonSimpleWalk size={14} /> Walk</button>
+                {[['car', Car], ['bike', Bicycle], ['foot', PersonSimpleWalk]].map(([m, Icon]) => (
+                  <button key={m} className={trip.mode === m ? 'on' : ''} onClick={() => dispatch({ type: 'set', key: 'mode', value: m })} aria-pressed={trip.mode === m} title={MODES[m].label}>
+                    <Icon size={14} /> {MODES[m].label}
+                  </button>
+                ))}
               </div>
             </section>
 
@@ -431,7 +460,7 @@ export default function App() {
             </section>
 
             {/* Ideas */}
-            <section className="group">
+            <section className="group ideas-part">
               <div className="group-head">
                 <h2>{corridor ? 'Ideas along the way' : 'Ideas nearby'}</h2>
               </div>

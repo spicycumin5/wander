@@ -18,7 +18,8 @@ Built for people who don't know much about an area beforehand and want to be sur
 - **Add to calendar**: download an .ics file with each stop as an event.
 - **Drag to reorder**, optimise the order, adjust time at each stop, undo removals.
 - **Open in Google or Apple Maps**: any place, or the whole route.
-- Saved in the browser and shareable by link. Light and dark mode, works on phones.
+- **Drive, bike or walk**: routes, search radius and suggestions adapt to the mode.
+- Saved in the browser and shareable by link. Light and dark mode. On phones the panel is a bottom sheet with Plan / Ideas tabs that gives itself more room as you scroll.
 
 ## Data (all free, no API keys)
 
@@ -26,7 +27,7 @@ Built for people who don't know much about an area beforehand and want to be sur
 | --- | --- |
 | Map tiles | OpenStreetMap |
 | Search | Photon (komoot), Nominatim fallback |
-| Routing (car and foot) | OSRM via routing.openstreetmap.de |
+| Routing (car, bike and foot) | OSRM via routing.openstreetmap.de |
 | Places | Overpass API and Wikipedia geosearch |
 | Photos and summaries | Wikipedia REST API |
 | Opening hours | OpenStreetMap API (by element id) |

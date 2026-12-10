@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowSquareOut, ArrowsClockwise, CalendarPlus, CaretDown, CaretUp, FlagCheckered, MagicWand } from '@phosphor-icons/react'
 import { googleRouteUrl } from '../lib/links.js'
-import { addMinutes, fmtKm, fmtMin } from '../lib/geo.js'
+import { addMinutes, fmtKm, fmtMin, modeOf } from '../lib/geo.js'
 
 const isPhone = () => window.matchMedia('(max-width: 820px)').matches
 
@@ -32,7 +32,7 @@ export default function TripDiagram({ trip, waypoints, route, statuses, onFit, s
     <section className={`diagram ${over ? 'over' : ''}`} aria-label="Trip summary">
       <header className="stats">
         <Stat label="Distance" value={v(fmtKm((route.data?.distance ?? 0) / 1000))} />
-        <Stat label={trip.mode === 'car' ? 'Driving' : 'Walking'} value={v(fmtMin(travelMin))} />
+        <Stat label={modeOf(trip.mode).doing} value={v(fmtMin(travelMin))} />
         <Stat label="At stops" value={fmtMin(dwellMin)} />
         <Stat label="Finish" value={v(addMinutes('00:00', schedule.finish))} warn={over} />
         <Stat
@@ -46,11 +46,11 @@ export default function TripDiagram({ trip, waypoints, route, statuses, onFit, s
             <MagicWand size={14} /> Make it fit
           </button>
         )}
-        <button className="btn ghost sm cal-btn" onClick={onExport} disabled={!legs} title="Download a calendar file with each stop as an event">
-          <CalendarPlus size={14} /> Add to calendar
+        <button className="btn ghost sm cal-btn" aria-label="Add to calendar" onClick={onExport} disabled={!legs} title="Download a calendar file with each stop as an event">
+          <CalendarPlus size={14} /> <span className="btn-text">Add to calendar</span>
         </button>
-        <a className="btn ghost sm route-link" href={googleRouteUrl(waypoints, trip.mode)} target="_blank" rel="noreferrer" title={waypoints.length > 11 ? 'Google Maps shows the first 9 stops' : 'Open this route in Google Maps'}>
-          Open in Google Maps <ArrowSquareOut size={14} />
+        <a className="btn ghost sm route-link" aria-label="Open route in Google Maps" href={googleRouteUrl(waypoints, trip.mode)} target="_blank" rel="noreferrer" title={waypoints.length > 11 ? 'Google Maps shows the first 9 stops' : 'Open this route in Google Maps'}>
+          <span className="btn-text">Open in Google Maps</span> <ArrowSquareOut size={14} />
         </a>
         <button className="icon toggle" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Hide timeline' : 'Show timeline'} title={open ? 'Hide timeline' : 'Show timeline'}>
           {open ? <CaretDown size={16} /> : <CaretUp size={16} />}

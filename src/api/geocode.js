@@ -16,7 +16,7 @@ export async function searchPlaces(q, near, signal) {
     params.set('lat', near.lat.toFixed(4))
     params.set('lon', near.lng.toFixed(4))
   }
-  const data = await fetchJSON(`${PHOTON}/api/?${params}`, { signal, timeoutMs: 10000 })
+  const data = await fetchJSON(`${PHOTON}/api/?${params}`, { signal, timeoutMs: 6000 })
   return data.features.map((f) => {
     const { name, area } = labelFromProps(f.properties)
     const [lng, lat] = f.geometry.coordinates
@@ -28,12 +28,18 @@ export async function searchPlaces(q, near, signal) {
  * Explicit search (user pressed Enter): Photon first, then Nominatim as a fallback.
  * Nominatim's policy forbids search-as-you-type, so it is only used here.
  */
+// When Photon is struggling, go straight to Nominatim for a couple of minutes.
+let photonDownUntil = 0
+
 export async function searchPlacesNow(q, near, signal) {
-  try {
-    const r = await searchPlaces(q, near, signal)
-    if (r.length) return r
-  } catch (e) {
-    if (signal?.aborted) throw e
+  if (Date.now() > photonDownUntil) {
+    try {
+      const r = await searchPlaces(q, near, signal)
+      if (r.length) return r
+    } catch (e) {
+      if (signal?.aborted) throw e
+      photonDownUntil = Date.now() + 2 * 60 * 1000
+    }
   }
   const params = new URLSearchParams({ q, format: 'jsonv2', limit: '5' })
   if (near) {

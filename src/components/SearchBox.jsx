@@ -41,7 +41,8 @@ export default function SearchBox({ near, onPick, placeholder, children, autoFoc
       setStatus('idle')
       return
     }
-    const t = setTimeout(() => run(q.trim(), false), 300)
+    // Don't let the type-ahead cancel an explicit (Enter) search already running.
+    const t = setTimeout(() => !pendingEnter.current && run(q.trim(), false), 300)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q])

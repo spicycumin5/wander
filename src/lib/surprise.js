@@ -2,7 +2,26 @@ import { isClosedForTrip, moodBoost, timingCost } from './mood.js'
 import { CAT } from './categories.js'
 import { cheapestInsertion, haversine, kmToMin, modeOf, pathKm, seededRandom, uid } from './geo.js'
 
-export function poiToStop(p) {
+/**
+ * How full a day "Surprise me" plans.
+ *  stops: multiplier on the mode's usual stop count
+ *  dwell: multiplier on time spent at each stop
+ *  fill:  share of the time window to fill (the rest is slack)
+ */
+export const PACES = {
+  chill: { label: 'Chill', hint: 'Fewer stops, longer at each', stops: 0.6, dwell: 1.4, fill: 0.8 },
+  balanced: { label: 'Balanced', hint: 'A bit of everything', stops: 1, dwell: 1, fill: 0.88 },
+  packed: { label: 'Packed', hint: 'See as much as you can', stops: 1.5, dwell: 0.7, fill: 0.92 },
+}
+export const paceOf = (pace) => PACES[pace] || PACES.balanced
+
+/** Usual visit length for a category, scaled by pace (rounded to 5 min, at least 10). */
+export function paceDwell(cat, pace) {
+  const base = CAT[cat]?.dwell ?? 20
+  return Math.max(10, Math.round((base * paceOf(pace).dwell) / 5) * 5)
+}
+
+export function poiToStop(p, pace) {
   return {
     id: uid(),
     poiId: p.id,
@@ -10,7 +29,7 @@ export function poiToStop(p) {
     lng: p.lng,
     name: p.name,
     cat: p.cat,
-    dwell: CAT[p.cat]?.dwell ?? 20,
+    dwell: paceDwell(p.cat, pace),
     // Kept so the stop can show the same photo and summary as its suggestion.
     wiki: p.wiki || null,
     thumb: p.thumb || null,
@@ -78,18 +97,20 @@ export function surpriseStops(trip, pois, seed, ctx) {
     if (v > 0) ordered.unshift(...ordered.splice(v, 1))
   }
 
-  const maxStops = modeOf(trip.mode).maxStops
+  const pace = paceOf(trip.pace)
+  const maxStops = Math.max(2, Math.round(modeOf(trip.mode).maxStops * pace.stops))
   let stops = [...pinned]
   for (const p of ordered) {
     if (stops.length >= maxStops) break
     const ins = timedInsertion(trip, stops, p, openEnd, mood)
     if (kmToMin(ins.extraKm, trip.mode) > trip.budget / 3) continue
     const next = [...stops]
-    const stop = poiToStop(p)
+    const stop = poiToStop(p, trip.pace)
     if (ins.sunset) stop.note = 'sunset'
     next.splice(ins.index, 0, stop)
-    // Aim a little under budget: real roads are usually slower than our estimate.
-    if (estimateMinutes(trip, next) <= trip.budget * 0.88) stops = next
+    // Aim under budget: real roads are usually slower than our estimate,
+    // and a chill pace leaves more slack.
+    if (estimateMinutes(trip, next) <= trip.budget * pace.fill) stops = next
   }
   return stops
 }

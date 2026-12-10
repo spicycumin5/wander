@@ -1,4 +1,4 @@
-import { isClosedForTrip, moodBoost } from './mood.js'
+import { isClosedForTrip, moodBoost, timingCost } from './mood.js'
 import { CAT } from './categories.js'
 import { cheapestInsertion, haversine, kmToMin, modeOf, pathKm, seededRandom, uid } from './geo.js'
 
@@ -71,18 +71,62 @@ export function surpriseStops(trip, pois, seed, ctx) {
     for (const c of cats) if (byCat.get(c)[round]) ordered.push(byCat.get(c)[round])
   }
 
+  // A clear sunset during the trip: make sure one viewpoint is in the running early.
+  const mood = ctx?.mood
+  if (mood?.sunsetInTrip) {
+    const v = ordered.findIndex((p) => p.cat === 'view')
+    if (v > 0) ordered.unshift(...ordered.splice(v, 1))
+  }
+
   const maxStops = modeOf(trip.mode).maxStops
   let stops = [...pinned]
   for (const p of ordered) {
     if (stops.length >= maxStops) break
-    const ins = cheapestInsertion(waypointsFor(trip, stops), p, openEnd)
+    const ins = timedInsertion(trip, stops, p, openEnd, mood)
     if (kmToMin(ins.extraKm, trip.mode) > trip.budget / 3) continue
     const next = [...stops]
-    next.splice(ins.index, 0, poiToStop(p))
+    const stop = poiToStop(p)
+    if (ins.sunset) stop.note = 'sunset'
+    next.splice(ins.index, 0, stop)
     // Aim a little under budget: real roads are usually slower than our estimate.
     if (estimateMinutes(trip, next) <= trip.budget * 0.88) stops = next
   }
   return stops
+}
+
+const toMin = (t) => {
+  const [h, m] = t.split(':').map(Number)
+  return h * 60 + m
+}
+
+/**
+ * Like cheapest insertion, but also weighs *when* we'd arrive: outdoor places
+ * avoid likely rain, and viewpoints are drawn towards sunset (see timingCost).
+ * Without weather it's plain cheapest insertion by distance.
+ */
+function timedInsertion(trip, stops, p, openEnd, mood) {
+  const wps = waypointsFor(trip, stops)
+  if (!mood) return cheapestInsertion(wps, p, openEnd)
+  // Estimated departure time from each waypoint.
+  const leave = []
+  let t = toMin(trip.depart)
+  wps.forEach((w, k) => {
+    if (k > 0) t += kmToMin(haversine(wps[k - 1], w), trip.mode) + (k <= stops.length ? stops[k - 1].dwell || 0 : 0)
+    leave.push(t)
+  })
+  const options = []
+  for (let i = 0; i < wps.length - 1; i++) {
+    const extraKm = haversine(wps[i], p) + haversine(p, wps[i + 1]) - haversine(wps[i], wps[i + 1])
+    options.push({ index: i, extraKm, at: leave[i] + kmToMin(haversine(wps[i], p), trip.mode) })
+  }
+  if (openEnd || wps.length === 1) {
+    const last = wps.length - 1
+    options.push({ index: last, extraKm: haversine(wps[last], p), at: leave[last] + kmToMin(haversine(wps[last], p), trip.mode) })
+  }
+  const scored = options.map((o) => ({ ...o, cost: kmToMin(o.extraKm, trip.mode) + timingCost(p.cat, o.at, mood) }))
+  const best = scored.sort((a, b) => a.cost - b.cost)[0]
+  best.sunset = p.cat === 'view' && mood.sunsetInTrip && Math.abs(best.at - (mood.sunset - 20)) <= 40
+  return best
 }
 
 /** 🎲 Pick a random interesting place a good distance from the start to be the destination. */

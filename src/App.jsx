@@ -24,6 +24,7 @@ import {
 } from '@phosphor-icons/react'
 import MapView from './components/MapView.jsx'
 import NowCard from './components/NowCard.jsx'
+import ReachCheck from './components/ReachCheck.jsx'
 import SearchBox from './components/SearchBox.jsx'
 import StopList from './components/StopList.jsx'
 import Suggestions from './components/Suggestions.jsx'
@@ -67,6 +68,12 @@ export default function App() {
   const weather = useWeather(trip.start, isoDate(date), fromMin, toMin)
   const ctx = useMemo(() => ({ mood: weather.data, date, from: fromMin, to: toMin }), [weather.data, date, fromMin, toMin])
   const schedule = useSchedule(trip, waypoints, route)
+  // Straight from start to destination, to tell whether it's reachable at all.
+  const directPts = useMemo(
+    () => (trip.start && trip.end && trip.endMode !== 'loop' ? [trip.start, trip.end] : []),
+    [trip.start, trip.end, trip.endMode],
+  )
+  const direct = useRoute(directPts, trip.mode)
   const now = useNow(trip.day === 0)
   useStopHours(trip.stops, dispatch)
   const statuses = useMemo(() => {
@@ -377,6 +384,8 @@ export default function App() {
             </div>
           )}
         </section>
+
+        {trip.start && <ReachCheck trip={trip} direct={direct} dispatch={dispatch} />}
 
         {trip.start && (
           <>

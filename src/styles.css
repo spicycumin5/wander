@@ -506,3 +506,16 @@ svg { flex: none; display: block; }
 }
 .now-btn:hover { filter: brightness(0.95); }
 @media (prefers-reduced-motion: reduce) { .now-dot { animation: none; } }
+
+/* ---------- destination reach ---------- */
+.reach.warn {
+  display: flex; gap: 10px; padding: 10px 12px; border-radius: var(--r-ctl);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line));
+  background: color-mix(in srgb, var(--warn) 8%, var(--surface));
+}
+.reach-icon { flex: none; color: var(--warn); margin-top: 2px; }
+.reach-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; }
+.reach-body p { margin: 0; }
+.reach-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.reach-actions .btn { border-color: var(--line); background: var(--surface); color: var(--ink); }
+.reach.note { margin: 0; font-size: 12px; color: var(--muted); }

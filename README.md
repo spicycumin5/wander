@@ -11,6 +11,7 @@ Built for people who don't know much about an area beforehand and want to be sur
 - **Surprise me**: fills the day with a varied mix of nearby places. Pin stops to keep them when re-rolling.
 - **Ideas nearby**: browse suggestions with photos and summaries, sorted by picks or least detour.
 - **Meals**: add breakfast, lunch or dinner; a nearby place to eat is slotted in where you'll be at that time.
+- **Reachability check**: warns when the destination is too far for your time window, with one-tap fixes (later arrival or a faster mode).
 - **Make it fit**: one tap trims visit times or drops stops when the trip runs late (meals and pinned stops stay).
 - **Opening hours**: each stop is checked against your arrival time on the chosen day; closed places are left out of ideas.
 - **Weather-aware**: pick a day and see the forecast; rain puts indoor ideas first, and sunset is shown when it falls in your trip.

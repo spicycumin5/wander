@@ -14,6 +14,8 @@ Built for people who don't know much about an area beforehand and want to be sur
 - **Make it fit**: one tap trims visit times or drops stops when the trip runs late (meals and pinned stops stay).
 - **Opening hours**: each stop is checked against your arrival time on the chosen day; closed places are left out of ideas.
 - **Weather-aware**: pick a day and see the forecast; rain puts indoor ideas first, and sunset is shown when it falls in your trip.
+- **Now mode**: start from the current time; a live card shows where you should be, what's next, directions, and a one-tap check-in that re-plans the rest of the day.
+- **Add to calendar**: download an .ics file with each stop as an event.
 - **Drag to reorder**, optimise the order, adjust time at each stop, undo removals.
 - **Open in Google or Apple Maps**: any place, or the whole route.
 - Saved in the browser and shareable by link. Light and dark mode, works on phones.

@@ -138,33 +138,69 @@ const hhmm = (t) => {
 }
 
 /**
- * When we arrive at and leave each stop (minutes since midnight of the trip day).
+ * When we arrive at and leave each waypoint (minutes since midnight of the trip day).
  * Uses the road route when it matches the current stops, else straight-line estimates.
- * Also returns `factor`: real travel time / estimate, used to calibrate "Make it fit".
+ * A check-in ({ id, at }) re-anchors the plan: from that stop on, times follow reality.
+ * Also returns `factor` (real travel / estimate) to calibrate "Make it fit",
+ * and `planned` finish (ignoring the check-in) to say how early/late you're running.
  */
 export function useSchedule(trip, waypoints, route) {
   return useMemo(() => {
     const legs = route.data?.legs
     const real = route.status === 'ok' && legs?.length === waypoints.length - 1
-    let t = hhmm(trip.depart)
-    let est = 0
-    const byId = new Map()
-    for (let i = 0; i < waypoints.length; i++) {
-      const w = waypoints[i]
-      if (i > 0) {
-        const guess = kmToMin(haversine(waypoints[i - 1], w), trip.mode)
-        est += guess
-        t += real ? legs[i - 1].duration / 60 : guess
+    const checkin = trip.checkin?.day === todayKey() ? trip.checkin : null
+    const isStop = (w) => w.dwell != null && w !== trip.start && w !== trip.end && w.id !== 'loop-end'
+
+    const run = (useCheckin) => {
+      let t = hhmm(trip.depart)
+      let est = 0
+      const arrivals = []
+      const leaves = []
+      for (let i = 0; i < waypoints.length; i++) {
+        const w = waypoints[i]
+        if (i > 0) {
+          const guess = kmToMin(haversine(waypoints[i - 1], w), trip.mode)
+          est += guess
+          t += real ? legs[i - 1].duration / 60 : guess
+        }
+        if (useCheckin && checkin && w.id === checkin.id) t = checkin.at
+        arrivals.push(t)
+        if (isStop(w)) t += w.dwell || 0
+        leaves.push(t)
       }
-      if (w.dwell != null && w !== trip.start && w !== trip.end && w.id !== 'loop-end') {
-        byId.set(w.id, { arrive: t, leave: t + (w.dwell || 0) })
-        t += w.dwell || 0
-      }
+      return { arrivals, leaves, finish: t, est }
     }
-    const travel = real ? route.data.duration / 60 : est
-    const factor = real && est > 0 ? Math.min(3, Math.max(0.5, travel / est)) : 1
-    return { byId, factor }
-  }, [trip.depart, trip.mode, trip.start, trip.end, waypoints, route])
+
+    const now = run(true)
+    const plan = checkin ? run(false) : now
+    const byId = new Map()
+    waypoints.forEach((w, i) => isStop(w) && byId.set(w.id, { arrive: now.arrivals[i], leave: now.leaves[i] }))
+    const travel = real ? route.data.duration / 60 : now.est
+    const factor = real && now.est > 0 ? Math.min(3, Math.max(0.5, travel / now.est)) : 1
+    return { byId, factor, real, arrivals: now.arrivals, leaves: now.leaves, finish: now.finish, planned: plan.finish, checkin }
+  }, [trip.depart, trip.mode, trip.start, trip.end, trip.checkin, waypoints, route])
+}
+
+/** Today's date as a key, so yesterday's check-ins don't leak into today. */
+export function todayKey() {
+  const d = new Date()
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+}
+
+/** Current time in minutes since midnight, refreshed every 30 s. */
+export function useNow(enabled = true) {
+  const read = () => {
+    const d = new Date()
+    return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60
+  }
+  const [now, setNow] = useState(read)
+  useEffect(() => {
+    if (!enabled) return
+    setNow(read())
+    const t = setInterval(() => setNow(read()), 30000)
+    return () => clearInterval(t)
+  }, [enabled])
+  return now
 }
 
 /** Fetch opening hours (once) for stops that came without them. '' = looked up, none known. */

@@ -22,6 +22,7 @@ import {
   X,
 } from '@phosphor-icons/react'
 import MapView from './components/MapView.jsx'
+import NowCard from './components/NowCard.jsx'
 import SearchBox from './components/SearchBox.jsx'
 import StopList from './components/StopList.jsx'
 import Suggestions from './components/Suggestions.jsx'
@@ -33,10 +34,11 @@ import { findEateries } from './api/food.js'
 import { addMinutes, cheapestInsertion, fmtMin, uid } from './lib/geo.js'
 import { MEAL, mealSpot, mealsInTrip, pickEatery } from './lib/meals.js'
 import { fitToTime } from './lib/fit.js'
+import { buildIcs, downloadIcs } from './lib/ics.js'
 import { visitStatus } from './lib/hours.js'
 import { useWeather } from './api/weather.js'
 import { poiToStop, surpriseDestination, surpriseStops } from './lib/surprise.js'
-import { exploreRadius, useDeck, usePois, useRoute, useSchedule, useStopHours, useWaypoints } from './state/hooks.js'
+import { exploreRadius, todayKey, useDeck, useNow, usePois, useRoute, useSchedule, useStopHours, useWaypoints } from './state/hooks.js'
 import { isoDate, shareUrl, tripDate, useTrip } from './state/useTrip.js'
 
 const PLACE_HINT = {
@@ -64,6 +66,7 @@ export default function App() {
   const weather = useWeather(trip.start, isoDate(date), fromMin, toMin)
   const ctx = useMemo(() => ({ mood: weather.data, date, from: fromMin, to: toMin }), [weather.data, date, fromMin, toMin])
   const schedule = useSchedule(trip, waypoints, route)
+  const now = useNow(trip.day === 0)
   useStopHours(trip.stops, dispatch)
   const statuses = useMemo(() => {
     const out = new Map()
@@ -192,6 +195,25 @@ export default function App() {
     if (meal) addMeal(meal, stop)
   }
 
+  /** Now mode: leave right now (rounded up to 5 min), keeping the same amount of time. */
+  const startNow = () => {
+    const d = new Date()
+    const m = Math.ceil((d.getHours() * 60 + d.getMinutes()) / 5) * 5
+    dispatch({ type: 'startNow', depart: addMinutes('00:00', m) })
+    flash(`Leaving at ${addMinutes('00:00', m)}`)
+  }
+
+  const checkIn = (id, at) => {
+    dispatch({ type: 'checkin', checkin: { id, at: Math.floor(at), day: todayKey() } })
+    flash('Updated the rest of the day from now')
+  }
+
+  const exportCalendar = () => {
+    const text = buildIcs({ trip, waypoints, schedule, date })
+    downloadIcs(text, `wander-${isoDate(date)}.ics`)
+    flash('Calendar file downloaded. Open it to add the stops.')
+  }
+
   /** Bring a late trip back inside the time window (undoable). */
   const makeItFit = () => {
     const { stops, removed, trimmed, late } = fitToTime(trip, schedule.factor)
@@ -286,6 +308,8 @@ export default function App() {
           )}
         </header>
 
+        {trip.start && <NowCard trip={trip} waypoints={waypoints} schedule={schedule} now={now} onCheckin={checkIn} />}
+
         {/* Route: start and (optional) destination, like a directions form */}
         <section className="route-card" aria-label="Route">
           <div className="route-row">
@@ -347,7 +371,9 @@ export default function App() {
 
             {/* When: leave at / need to be there by */}
             <section className="when" aria-label="Times">
-              <TimeField label="Leave at" value={trip.depart} onChange={(v) => dispatch({ type: 'set', key: 'depart', value: v })} />
+              <TimeField label="Leave at" value={trip.depart} onChange={(v) => dispatch({ type: 'set', key: 'depart', value: v })}>
+                <button className="now-btn" onClick={startNow} title="Leave now, keeping the same amount of time">Now</button>
+              </TimeField>
               <ArrowRight size={14} className="when-arrow" aria-hidden />
               <TimeField
                 label={trip.endMode === 'loop' ? 'Back by' : trip.end ? 'Arrive by' : 'Done by'}
@@ -437,7 +463,7 @@ export default function App() {
             )}
           </div>
         )}
-        <TripDiagram trip={trip} waypoints={waypoints} route={route} statuses={statuses} onFit={makeItFit} />
+        <TripDiagram trip={trip} waypoints={waypoints} route={route} statuses={statuses} onFit={makeItFit} schedule={schedule} onExport={exportCalendar} />
         <div className="toast-region" aria-live="polite">
           {toast && (
             <div className="toast">
@@ -452,10 +478,10 @@ export default function App() {
 }
 
 /** Compact time picker that reads as "Leave at 10:00". */
-function TimeField({ label, value, onChange }) {
+function TimeField({ label, value, onChange, children }) {
   return (
     <label className="time-field">
-      <span className="time-label">{label}</span>
+      <span className="time-label">{label}{children}</span>
       <input type="time" value={value} onChange={(e) => e.target.value && onChange(e.target.value)} aria-label={label} />
     </label>
   )

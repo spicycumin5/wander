@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { ArrowSquareOut, ArrowsClockwise, CaretDown, CaretUp, FlagCheckered, MagicWand } from '@phosphor-icons/react'
+import { ArrowSquareOut, ArrowsClockwise, CalendarPlus, CaretDown, CaretUp, FlagCheckered, MagicWand } from '@phosphor-icons/react'
 import { googleRouteUrl } from '../lib/links.js'
 import { addMinutes, fmtKm, fmtMin } from '../lib/geo.js'
 
 const isPhone = () => window.matchMedia('(max-width: 820px)').matches
 
 /** Trip summary plus a horizontal timeline: start, numbered stops, finish, with arrival times. */
-export default function TripDiagram({ trip, waypoints, route, statuses, onFit }) {
+export default function TripDiagram({ trip, waypoints, route, statuses, onFit, schedule, onExport }) {
   // On phones the timeline starts collapsed so it doesn't hide the map.
   const [open, setOpen] = useState(() => !isPhone())
   if (waypoints.length < 2) return null
@@ -14,16 +14,11 @@ export default function TripDiagram({ trip, waypoints, route, statuses, onFit })
   const legs = route.data?.legs
   const stopIndex = new Map(trip.stops.map((s, i) => [s.id, i]))
 
-  let t = 0
-  const arrivals = waypoints.map((w, i) => {
-    if (i > 0) t += (legs?.[i - 1]?.duration ?? 0) / 60
-    const at = t
-    if (stopIndex.has(w.id)) t += w.dwell || 0
-    return at
-  })
+  const arrivals = schedule.arrivals
   const travelMin = (route.data?.duration ?? 0) / 60
   const dwellMin = trip.stops.reduce((s, x) => s + (x.dwell || 0), 0)
-  const total = travelMin + dwellMin
+  const start = toMin(trip.depart)
+  const total = schedule.finish - start
   const over = Boolean(legs) && total > trip.budget
   const v = (x) => (legs ? x : '-')
 
@@ -39,7 +34,7 @@ export default function TripDiagram({ trip, waypoints, route, statuses, onFit })
         <Stat label="Distance" value={v(fmtKm((route.data?.distance ?? 0) / 1000))} />
         <Stat label={trip.mode === 'car' ? 'Driving' : 'Walking'} value={v(fmtMin(travelMin))} />
         <Stat label="At stops" value={fmtMin(dwellMin)} />
-        <Stat label="Finish" value={v(addMinutes(trip.depart, total))} warn={over} />
+        <Stat label="Finish" value={v(addMinutes('00:00', schedule.finish))} warn={over} />
         <Stat
           label={over ? 'Late by' : 'Spare'}
           value={legs ? fmtMin(Math.abs(trip.budget - total)) : '-'}
@@ -51,6 +46,9 @@ export default function TripDiagram({ trip, waypoints, route, statuses, onFit })
             <MagicWand size={14} /> Make it fit
           </button>
         )}
+        <button className="btn ghost sm cal-btn" onClick={onExport} disabled={!legs} title="Download a calendar file with each stop as an event">
+          <CalendarPlus size={14} /> Add to calendar
+        </button>
         <a className="btn ghost sm route-link" href={googleRouteUrl(waypoints, trip.mode)} target="_blank" rel="noreferrer" title={waypoints.length > 11 ? 'Google Maps shows the first 9 stops' : 'Open this route in Google Maps'}>
           Open in Google Maps <ArrowSquareOut size={14} />
         </a>
@@ -72,7 +70,7 @@ export default function TripDiagram({ trip, waypoints, route, statuses, onFit })
                 <span className={`tl-dot ${['closed', 'closes'].includes(statuses?.get(w.id)?.state) ? 'warn' : ''}`} title={statuses?.get(w.id)?.text}>
                   {marker(w, i)}
                 </span>
-                <span className="tl-time">{legs ? addMinutes(trip.depart, arrivals[i]) : '--:--'}</span>
+                <span className="tl-time">{legs ? addMinutes('00:00', arrivals[i]) : '--:--'}</span>
                 <span className="tl-name" title={w.name}>{w.name}</span>
               </span>
             </li>
@@ -91,4 +89,9 @@ function Stat({ label, value, warn, title }) {
       <span className="value">{value}</span>
     </span>
   )
+}
+
+const toMin = (t) => {
+  const [h, m] = t.split(':').map(Number)
+  return h * 60 + m
 }

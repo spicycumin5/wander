@@ -11,6 +11,7 @@ export const initialTrip = {
   stops: [], // { id, lat, lng, name, cat?, dwell, pinned?, poiId? }
   mode: 'car', // 'car' | 'foot'
   day: 0, // 0 = today, 1 = tomorrow, … (for weather and opening hours)
+  checkin: null, // Now mode: { id, at, day } = arrived at waypoint `id` at minute `at`
   depart: '10:00', // leave the start at
   arriveBy: '14:00', // be at the destination (or done) by
   budget: 240, // minutes; always derived from depart → arriveBy
@@ -45,6 +46,13 @@ function reducer(state, a) {
       return { ...state, stops: state.stops.filter((s) => s.id !== a.id) }
     case 'setStops':
       return { ...state, stops: a.stops }
+    case 'checkin':
+      return { ...state, checkin: a.checkin }
+    case 'startNow': {
+      // Leave now, keep the same amount of time, forget earlier check-ins.
+      const next = { ...state, day: 0, depart: a.depart, arriveBy: addMinutes(a.depart, state.budget), checkin: null }
+      return next
+    }
     case 'set': {
       const next = { ...state, [a.key]: a.value }
       // The time budget is simply the window between leaving and arriving.

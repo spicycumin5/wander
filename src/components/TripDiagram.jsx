@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { ArrowSquareOut, ArrowsClockwise, CaretDown, CaretUp, FlagCheckered } from '@phosphor-icons/react'
+import { ArrowSquareOut, ArrowsClockwise, CaretDown, CaretUp, FlagCheckered, MagicWand } from '@phosphor-icons/react'
 import { googleRouteUrl } from '../lib/links.js'
 import { addMinutes, fmtKm, fmtMin } from '../lib/geo.js'
 
 const isPhone = () => window.matchMedia('(max-width: 820px)').matches
 
 /** Trip summary plus a horizontal timeline: start, numbered stops, finish, with arrival times. */
-export default function TripDiagram({ trip, waypoints, route }) {
+export default function TripDiagram({ trip, waypoints, route, statuses, onFit }) {
   // On phones the timeline starts collapsed so it doesn't hide the map.
   const [open, setOpen] = useState(() => !isPhone())
   if (waypoints.length < 2) return null
@@ -46,6 +46,11 @@ export default function TripDiagram({ trip, waypoints, route }) {
           warn={over}
           title={`Need to be done by ${trip.arriveBy}`}
         />
+        {over && (
+          <button className="btn sm fit-btn" onClick={onFit} title="Shorten visits or drop stops so you finish on time. Meals and pinned stops stay.">
+            <MagicWand size={14} /> Make it fit
+          </button>
+        )}
         <a className="btn ghost sm route-link" href={googleRouteUrl(waypoints, trip.mode)} target="_blank" rel="noreferrer" title={waypoints.length > 11 ? 'Google Maps shows the first 9 stops' : 'Open this route in Google Maps'}>
           Open in Google Maps <ArrowSquareOut size={14} />
         </a>
@@ -64,7 +69,9 @@ export default function TripDiagram({ trip, waypoints, route }) {
                 </span>
               )}
               <span className={`tl-node ${stopIndex.has(w.id) ? '' : 'end'}`}>
-                <span className="tl-dot">{marker(w, i)}</span>
+                <span className={`tl-dot ${['closed', 'closes'].includes(statuses?.get(w.id)?.state) ? 'warn' : ''}`} title={statuses?.get(w.id)?.text}>
+                  {marker(w, i)}
+                </span>
                 <span className="tl-time">{legs ? addMinutes(trip.depart, arrivals[i]) : '--:--'}</span>
                 <span className="tl-name" title={w.name}>{w.name}</span>
               </span>

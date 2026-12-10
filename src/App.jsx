@@ -1,16 +1,24 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   ArrowCounterClockwise,
   ArrowRight,
   ArrowsClockwise,
   ArrowsDownUp,
   Car,
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  CloudSun,
   Crosshair,
   DiceFive,
   LinkSimple,
   MapPin,
   PencilSimple,
   PersonSimpleWalk,
+  Sun,
+  SunHorizon,
   X,
 } from '@phosphor-icons/react'
 import MapView from './components/MapView.jsx'
@@ -24,9 +32,12 @@ import { optimizeStops } from './api/routing.js'
 import { findEateries } from './api/food.js'
 import { addMinutes, cheapestInsertion, fmtMin, uid } from './lib/geo.js'
 import { MEAL, mealSpot, mealsInTrip, pickEatery } from './lib/meals.js'
+import { fitToTime } from './lib/fit.js'
+import { visitStatus } from './lib/hours.js'
+import { useWeather } from './api/weather.js'
 import { poiToStop, surpriseDestination, surpriseStops } from './lib/surprise.js'
-import { exploreRadius, useDeck, usePois, useRoute, useWaypoints } from './state/hooks.js'
-import { shareUrl, useTrip } from './state/useTrip.js'
+import { exploreRadius, useDeck, usePois, useRoute, useSchedule, useStopHours, useWaypoints } from './state/hooks.js'
+import { isoDate, shareUrl, tripDate, useTrip } from './state/useTrip.js'
 
 const PLACE_HINT = {
   start: 'Tap the map to set your start',
@@ -45,7 +56,26 @@ export default function App() {
   const waypoints = useWaypoints(trip)
   const route = useRoute(waypoints, trip.mode)
   const pois = usePois(trip)
-  const deck = useDeck(pois.list, trip, waypoints)
+
+  // The day: weather for it, and opening hours checked against arrival times.
+  const date = useMemo(() => tripDate(trip.day), [trip.day])
+  const fromMin = toMinutes(trip.depart)
+  const toMin = fromMin + trip.budget
+  const weather = useWeather(trip.start, isoDate(date), fromMin, toMin)
+  const ctx = useMemo(() => ({ mood: weather.data, date, from: fromMin, to: toMin }), [weather.data, date, fromMin, toMin])
+  const schedule = useSchedule(trip, waypoints, route)
+  useStopHours(trip.stops, dispatch)
+  const statuses = useMemo(() => {
+    const out = new Map()
+    for (const s of trip.stops) {
+      const at = schedule.byId.get(s.id)
+      const st = at && s.hours ? visitStatus(s.hours, date, at.arrive, at.leave) : null
+      if (st) out.set(s.id, st)
+    }
+    return out
+  }, [trip.stops, schedule, date])
+
+  const deck = useDeck(pois.list, trip, waypoints, ctx)
   const [ideaId, setIdeaId] = useState(null)
   const focusIdea = deck.find((p) => p.id === ideaId) || deck[0]
 
@@ -71,7 +101,7 @@ export default function App() {
   // Create a point instantly, then fill in its name from reverse geocoding.
   const placePoint = useCallback(
     (kind, latlng, name) => {
-      const point = { id: uid(), lat: latlng.lat, lng: latlng.lng, name: name || '…' }
+      const point = { id: uid(), lat: latlng.lat, lng: latlng.lng, name: name || '…', ...(latlng.key ? { osm: latlng.key } : {}) }
       if (kind === 'start') dispatch({ type: 'start', point })
       else if (kind === 'end') dispatch({ type: 'end', point })
       else {
@@ -162,8 +192,24 @@ export default function App() {
     if (meal) addMeal(meal, stop)
   }
 
+  /** Bring a late trip back inside the time window (undoable). */
+  const makeItFit = () => {
+    const { stops, removed, trimmed, late } = fitToTime(trip, schedule.factor)
+    if (!removed.length && !trimmed) return flash('Pinned stops and meals take longer than you have. Try a later arrival time.')
+    withUndo(
+      [
+        removed.length && `Removed ${removed.map((s) => s.name).join(', ')}`,
+        trimmed && `shortened visits by ${fmtMin(trimmed)}`,
+      ]
+        .filter(Boolean)
+        .join(', ')
+        .replace(/^s/, 'S') + (late ? `. Still ${fmtMin(late)} over: pinned stops and meals stay.` : ''),
+    )
+    dispatch({ type: 'setStops', stops: retimeMeals(stops) })
+  }
+
   const surpriseMe = () => {
-    const stops = retimeMeals(surpriseStops(trip, pois.list, uid()))
+    const stops = retimeMeals(surpriseStops(trip, pois.list, uid(), ctx))
     dispatch({ type: 'setStops', stops })
     dispatch({ type: 'reshuffle' })
     const added = stops.filter((s) => !s.pinned && !s.meal).length
@@ -284,6 +330,21 @@ export default function App() {
 
         {trip.start && (
           <>
+            {/* Which day, and what the weather will be like */}
+            <section className="day-row" aria-label="Day and weather">
+              <select
+                className="day-select"
+                value={trip.day}
+                onChange={(e) => dispatch({ type: 'set', key: 'day', value: Number(e.target.value) })}
+                aria-label="Day of the trip"
+              >
+                {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+                  <option key={d} value={d}>{dayLabel(d)}</option>
+                ))}
+              </select>
+              <WeatherLine weather={weather} />
+            </section>
+
             {/* When: leave at / need to be there by */}
             <section className="when" aria-label="Times">
               <TimeField label="Leave at" value={trip.depart} onChange={(v) => dispatch({ type: 'set', key: 'depart', value: v })} />
@@ -332,7 +393,7 @@ export default function App() {
                 </div>
               </div>
               {trip.stops.length ? (
-                <StopList stops={trip.stops} dispatch={dispatch} onRemove={removeStop} onSwapMeal={swapMeal} busy={busy} />
+                <StopList stops={trip.stops} dispatch={dispatch} onRemove={removeStop} onSwapMeal={swapMeal} busy={busy} statuses={statuses} />
               ) : (
                 <p className="empty">No stops yet. Add ideas below or let Surprise me fill the time.</p>
               )}
@@ -376,7 +437,7 @@ export default function App() {
             )}
           </div>
         )}
-        <TripDiagram trip={trip} waypoints={waypoints} route={route} />
+        <TripDiagram trip={trip} waypoints={waypoints} route={route} statuses={statuses} onFit={makeItFit} />
         <div className="toast-region" aria-live="polite">
           {toast && (
             <div className="toast">
@@ -427,5 +488,36 @@ function MealPicker({ meals, stops, busy, onToggle }) {
         })}
       </div>
     </section>
+  )
+}
+
+const toMinutes = (t) => {
+  const [h, m] = t.split(':').map(Number)
+  return h * 60 + m
+}
+
+function dayLabel(d) {
+  if (d === 0) return 'Today'
+  if (d === 1) return 'Tomorrow'
+  return tripDate(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })
+}
+
+const WEATHER_ICON = { clear: Sun, partly: CloudSun, cloud: Cloud, fog: CloudFog, rain: CloudRain, snow: CloudSnow, storm: CloudLightning }
+
+/** "☁ 8–11° · Rain 70% ~13:00 · Sunset 15:41", plus a note when rain changes the picks. */
+function WeatherLine({ weather }) {
+  if (weather.loading) return <span className="weather muted-text">Checking the weather…</span>
+  const w = weather.data
+  if (!w) return <span className="weather muted-text">No forecast for this day</span>
+  const Icon = WEATHER_ICON[w.kind] || Cloud
+  const t = (m) => addMinutes('00:00', m)
+  return (
+    <span className="weather" title={w.wet ? 'Rain likely, so indoor places are suggested first' : undefined}>
+      <Icon size={18} className="weather-icon" weight="duotone" />
+      <span>{w.low === w.high ? `${w.low}°` : `${w.low}–${w.high}°`}</span>
+      {w.rainChance >= 30 && <span className={w.wet ? 'weather-wet' : ''}>Rain {w.rainChance}% ~{t(w.rainAt)}</span>}
+      {w.sunsetInTrip && <span><SunHorizon size={14} aria-hidden /> Sunset {t(w.sunset)}</span>}
+      {w.wet && <span className="weather-note">Indoor ideas first</span>}
+    </span>
   )
 }

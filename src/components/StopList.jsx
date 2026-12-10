@@ -2,14 +2,14 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useState } from 'react'
-import { ArrowsClockwise, CaretDown, DotsSixVertical, MapPin, Minus, Plus, PushPin, X } from '@phosphor-icons/react'
+import { ArrowsClockwise, CaretDown, Clock, DotsSixVertical, MapPin, Warning, Minus, Plus, PushPin, X } from '@phosphor-icons/react'
 import { useDetails } from '../api/details.js'
 import MapLinks from './MapLinks.jsx'
 import { fmtMin } from '../lib/geo.js'
 import { CAT } from '../lib/categories.js'
 import { MEAL } from '../lib/meals.js'
 
-function Row({ stop, index, dispatch, onRemove, onSwapMeal, busy }) {
+function Row({ stop, index, dispatch, onRemove, onSwapMeal, busy, status }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: stop.id })
   const style = { transform: CSS.Transform.toString(transform), transition }
   const [open, setOpen] = useState(false)
@@ -41,7 +41,13 @@ function Row({ stop, index, dispatch, onRemove, onSwapMeal, busy }) {
           </span>
           <span className="stop-line">
             <span className="stop-time">{fmtMin(stop.dwell)}</span>
-            {d.loading ? <span className="sk sk-line" aria-hidden /> : line && <span className="stop-desc">{line}</span>}
+            {status && status.state !== 'open' ? (
+              <span className="stop-warn"><Warning size={12} weight="fill" aria-hidden /> {status.text}</span>
+            ) : d.loading ? (
+              <span className="sk sk-line" aria-hidden />
+            ) : (
+              line && <span className="stop-desc">{line}</span>
+            )}
           </span>
         </span>
       </button>
@@ -71,6 +77,11 @@ function Row({ stop, index, dispatch, onRemove, onSwapMeal, busy }) {
               </button>
             )}
           </div>
+          {stop.hours && (
+            <p className="stop-hours">
+              <Clock size={14} aria-hidden /> <span>{status ? `${status.text}. ` : ''}Hours: {stop.hours}</span>
+            </p>
+          )}
           <StopDetails stop={stop} d={d} />
         </div>
       )}
@@ -96,7 +107,7 @@ function StopDetails({ stop, d }) {
   )
 }
 
-export default function StopList({ stops, dispatch, onRemove, onSwapMeal, busy }) {
+export default function StopList({ stops, dispatch, onRemove, onSwapMeal, busy, statuses }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -112,7 +123,7 @@ export default function StopList({ stops, dispatch, onRemove, onSwapMeal, busy }
       <SortableContext items={stops.map((s) => s.id)} strategy={verticalListSortingStrategy}>
         <ol className="stops">
           {stops.map((s, i) => (
-            <Row key={s.id} stop={s} index={i} dispatch={dispatch} onRemove={onRemove} onSwapMeal={onSwapMeal} busy={busy} />
+            <Row key={s.id} stop={s} index={i} dispatch={dispatch} onRemove={onRemove} onSwapMeal={onSwapMeal} busy={busy} status={statuses?.get(s.id)} />
           ))}
         </ol>
       </SortableContext>

@@ -18,7 +18,7 @@ function Row({ stop, index, dispatch, onRemove, onSwapMeal, busy, status }) {
   const meal = MEAL[stop.meal]
   const Icon = meal?.Icon || cat?.Icon || MapPin
   // One short line: meal name, else the article's first sentence, else the category.
-  const line = meal ? meal.label : stop.note === 'sunset' ? 'Timed for sunset' : firstSentence(d.text) || cat?.label || ''
+  const line = meal ? [meal.label, stop.blurb].filter(Boolean).join(' · ') : stop.note === 'sunset' ? 'Timed for sunset' : firstSentence(d.text) || cat?.label || ''
   const dwell = (d) => dispatch({ type: 'patch', id: stop.id, patch: { dwell: Math.max(0, stop.dwell + d) } })
   return (
     <li ref={setNodeRef} style={style} className={`stop ${isDragging ? 'dragging' : ''} ${open ? 'open' : ''}`}>

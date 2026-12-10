@@ -19,9 +19,11 @@ import {
   PencilSimple,
   PersonSimpleWalk,
   Sun,
+  SlidersHorizontal,
   SunHorizon,
   X,
 } from '@phosphor-icons/react'
+import FoodPrefs from './components/FoodPrefs.jsx'
 import MapView from './components/MapView.jsx'
 import NowCard from './components/NowCard.jsx'
 import ReachCheck from './components/ReachCheck.jsx'
@@ -34,12 +36,12 @@ import { getPois } from './api/pois.js'
 import { optimizeStops } from './api/routing.js'
 import { findEateries } from './api/food.js'
 import { MODES, addMinutes, cheapestInsertion, fmtMin, uid } from './lib/geo.js'
-import { MEAL, mealSpot, mealsInTrip, pickEatery } from './lib/meals.js'
+import { MEAL, defaultFood, filterByPrefs, mealSpot, mealsInTrip, pickEatery, prefsKey } from './lib/meals.js'
 import { fitToTime } from './lib/fit.js'
 import { buildIcs, downloadIcs } from './lib/ics.js'
 import { visitStatus } from './lib/hours.js'
 import { useWeather } from './api/weather.js'
-import { poiToStop, surpriseDestination, surpriseStops } from './lib/surprise.js'
+import { PACES, poiToStop, surpriseDestination, surpriseStops } from './lib/surprise.js'
 import { exploreRadius, todayKey, useDeck, useNow, usePois, useRoute, useSchedule, useStopHours, useWaypoints } from './state/hooks.js'
 import { isoDate, shareUrl, tripDate, useTrip } from './state/useTrip.js'
 
@@ -164,15 +166,15 @@ export default function App() {
   }
 
   const addPoi = (p) => {
-    dispatch({ type: 'addStop', stop: poiToStop(p), index: p.insertAt })
+    dispatch({ type: 'addStop', stop: poiToStop(p, trip.pace), index: p.insertAt })
     flash(`Added ${p.name}`)
   }
 
   // Keep each meal at the point in the day where its time falls.
-  const retimeMeals = (stops) => {
+  const retimeMeals = (stops, t0 = trip) => {
     let out = stops.filter((s) => !s.meal)
     for (const m of stops.filter((s) => s.meal)) {
-      const at = mealsInTrip(trip).find((x) => x.key === m.meal)?.at
+      const at = mealsInTrip(t0).find((x) => x.key === m.meal)?.at
       if (at == null) continue
       const t = { ...trip, stops: out }
       const wps = [trip.start, ...out, ...(trip.endMode === 'loop' ? [trip.start] : trip.end ? [trip.end] : [])]
@@ -184,27 +186,92 @@ export default function App() {
 
   const triedFood = useRef(new Set())
 
+  const food = trip.food || defaultFood
+
+  /** Pick a place for a meal that suits the preferences and is open then. */
+  const findMeal = async (meal, base) => {
+    const t = { ...trip, stops: base }
+    const wps = [trip.start, ...base, ...(trip.endMode === 'loop' ? [trip.start] : trip.end ? [trip.end] : [])]
+    const spot = mealSpot(t, wps, meal.at)
+    const places = await findEateries(spot.point, meal.kinds, trip.mode)
+    const open = (p) => !p.hours || visitStatus(p.hours, date, meal.at, meal.at + meal.dwell)?.state !== 'closed'
+    const { places: fits, note } = filterByPrefs(places, food, open)
+    const p = pickEatery(fits, spot, uid(), triedFood.current)
+    if (!p) return null
+    const stop = {
+      id: uid(), poiId: p.id, lat: p.lat, lng: p.lng, name: p.name, cat: 'food', dwell: meal.dwell, meal: meal.key,
+      hours: p.hours || undefined, prefs: prefsKey(food),
+      blurb: [p.cuisine && p.cuisine.split(';').slice(0, 2).join(', ').replace(/_/g, ' '), p.kind].filter(Boolean).join(' · '),
+    }
+    return { stop, index: spot.index, note }
+  }
+
   /** Add (or swap) a sit-down meal at the right time along the route. */
   const addMeal = async (meal, replacing) => {
     setBusy(`meal-${meal.key}`)
     try {
       const base = replacing ? trip.stops.filter((s) => s.id !== replacing.id) : trip.stops
-      const t = { ...trip, stops: base }
-      const wps = [trip.start, ...base, ...(trip.endMode === 'loop' ? [trip.start] : trip.end ? [trip.end] : [])]
-      const spot = mealSpot(t, wps, meal.at)
-      const places = await findEateries(spot.point, meal.kinds, trip.mode)
       if (replacing) triedFood.current.add(replacing.poiId)
-      const p = pickEatery(places, spot, uid(), triedFood.current)
-      if (!p) return flash(`Couldn’t find a place for ${meal.label.toLowerCase()} nearby`)
-      const stop = { id: uid(), poiId: p.id, lat: p.lat, lng: p.lng, name: p.name, cat: 'food', dwell: meal.dwell, meal: meal.key }
-      dispatch({ type: 'setStops', stops: [...base.slice(0, spot.index), stop, ...base.slice(spot.index)] })
-      flash(`${meal.label} around ${addMinutes('00:00', meal.at)}: ${p.name}`)
+      const found = await findMeal(meal, base)
+      if (!found) return flash(`Couldn’t find a place for ${meal.label.toLowerCase()} nearby`)
+      const { stop, index, note } = found
+      dispatch({ type: 'setStops', stops: [...base.slice(0, index), stop, ...base.slice(index)] })
+      flash(`${meal.label} around ${addMinutes('00:00', meal.at)}: ${stop.name}${note ? ` (${note})` : ''}`)
     } catch {
       flash('Restaurant search is slow right now. Try again.')
     } finally {
       setBusy('')
     }
   }
+
+  // Meals picked before the food preferences last changed (any place suits no preferences).
+  const hasPrefs = prefsKey(food) !== prefsKey(defaultFood)
+  const staleMeals = hasPrefs ? trip.stops.filter((s) => s.meal && (s.prefs ?? prefsKey(defaultFood)) !== prefsKey(food)) : []
+
+  const repickMeals = async () => {
+    setBusy('repick')
+    try {
+      let stops = trip.stops
+      const notes = []
+      for (const old of staleMeals) {
+        const meal = mealsInTrip(trip).find((m) => m.key === old.meal)
+        if (!meal) continue
+        const base = stops.filter((s) => s.id !== old.id)
+        const found = await findMeal(meal, base)
+        if (!found) {
+          notes.push(`kept ${old.name}`)
+          stops = stops.map((s) => (s.id === old.id ? { ...s, prefs: prefsKey(food) } : s))
+          continue
+        }
+        stops = [...base.slice(0, found.index), found.stop, ...base.slice(found.index)]
+        notes.push(`${meal.label.toLowerCase()} at ${found.stop.name}`)
+      }
+      dispatch({ type: 'setStops', stops })
+      flash(notes.length ? `Updated: ${notes.join(', ')}` : 'Meals updated')
+    } catch {
+      flash('Restaurant search is slow right now. Try again.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const setFood = (patch) => dispatch({ type: 'food', patch })
+
+  /** A preferred mealtime ('' = back to the usual time). Moves that meal's stop to match. */
+  const setMealTime = (key, value) => {
+    const times = { ...food.times }
+    if (value) times[key] = value
+    else delete times[key]
+    const next = { ...trip, food: { ...food, times } }
+    dispatch({ type: 'food', patch: { times } })
+    if (trip.stops.some((s) => s.meal === key)) {
+      const stops = retimeMeals(trip.stops, next)
+      if (stops.length < trip.stops.length) flash(`${MEAL[key].label} is now outside your trip, so it was removed`)
+      dispatch({ type: 'setStops', stops })
+    }
+  }
+
+  const [prefsOpen, setPrefsOpen] = useState(false)
 
   const toggleMeal = (meal) => {
     const existing = trip.stops.find((s) => s.meal === meal.key)
@@ -437,8 +504,33 @@ export default function App() {
               </div>
             </section>
 
-            {/* Meals: offered only when the trip spans the usual time */}
-            <MealPicker meals={mealsInTrip(trip)} stops={trip.stops} busy={busy} onToggle={toggleMeal} />
+            <section className="pref-row" aria-label="Pace">
+              <span className="time-label">Pace</span>
+              <div className="seg" role="group" aria-label="Pace">
+                {Object.entries(PACES).map(([k, p]) => (
+                  <button key={k} className={(trip.pace || 'balanced') === k ? 'on' : ''} aria-pressed={(trip.pace || 'balanced') === k} onClick={() => dispatch({ type: 'set', key: 'pace', value: k })} title={p.hint}>
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {/* Meals: offered when the trip spans the usual (or chosen) time */}
+            <MealPicker
+              meals={mealsInTrip(trip)}
+              stops={trip.stops}
+              busy={busy}
+              onToggle={toggleMeal}
+              prefsOpen={prefsOpen}
+              onPrefs={() => setPrefsOpen((o) => !o)}
+              custom={food.diet !== 'any' || food.style !== 'any' || !!food.cuisine?.trim() || Object.keys(food.times || {}).length > 0}
+            />
+            {prefsOpen && <FoodPrefs id="food-prefs" food={food} onChange={setFood} onTime={setMealTime} />}
+            {staleMeals.length > 0 && (
+              <button className="btn block repick" onClick={repickMeals} disabled={busy === 'repick'}>
+                {busy === 'repick' ? 'Finding places…' : `Find ${staleMeals.length > 1 ? 'meals' : MEAL[staleMeals[0].meal]?.label.toLowerCase() || 'a meal'} matching your preferences`}
+              </button>
+            )}
 
             <button className="btn primary block" onClick={surpriseMe} disabled={!pois.list.length}>
               <DiceFive size={18} weight="bold" /> {pois.list.length ? 'Surprise me' : 'Finding places…'}
@@ -525,13 +617,25 @@ function TimeField({ label, value, onChange, children }) {
   )
 }
 
-/** Breakfast / lunch / dinner toggles for the meals that fall inside the trip. */
-function MealPicker({ meals, stops, busy, onToggle }) {
-  if (!meals.length) return null
+/** Breakfast / lunch / dinner toggles for the meals that fall inside the trip, plus food preferences. */
+function MealPicker({ meals, stops, busy, onToggle, prefsOpen, onPrefs, custom }) {
   return (
     <section className="meals" aria-label="Meals">
-      <span className="time-label">Eat along the way</span>
+      <span className="time-label meals-label">
+        Eat along the way
+        <button
+          className={`icon small ${custom ? 'on' : ''}`}
+          onClick={onPrefs}
+          aria-expanded={prefsOpen}
+          aria-controls="food-prefs"
+          aria-label="Food preferences"
+          title="Diet, cuisine and mealtimes"
+        >
+          <SlidersHorizontal size={15} weight={custom ? 'bold' : 'regular'} />
+        </button>
+      </span>
       <div className="meal-chips">
+        {!meals.length && <span className="muted-text meal-none">No mealtimes in this trip</span>}
         {meals.map((m) => {
           const on = stops.some((s) => s.meal === m.key)
           const loading = busy === `meal-${m.key}`

@@ -1,6 +1,7 @@
 import { useEffect, useReducer } from 'react'
 import { CATEGORIES } from '../lib/categories.js'
 import { addMinutes, minutesBetween, uid } from '../lib/geo.js'
+import { defaultFood } from '../lib/meals.js'
 
 const STORAGE_KEY = 'wander-trip-v1'
 
@@ -17,6 +18,8 @@ export const initialTrip = {
   budget: 240, // minutes; always derived from depart → arriveBy
   cats: CATEGORIES.map((c) => c.key),
   gems: false,
+  pace: 'balanced', // 'chill' | 'balanced' | 'packed'
+  food: defaultFood, // { diet, style, cuisine, times: { lunch: '12:00', … } }
   skipped: [],
   seed: uid(),
 }
@@ -59,6 +62,8 @@ function reducer(state, a) {
       if (a.key === 'depart' || a.key === 'arriveBy') next.budget = minutesBetween(next.depart, next.arriveBy)
       return next
     }
+    case 'food':
+      return { ...state, food: { ...defaultFood, ...state.food, ...a.patch } }
     case 'toggleCat': {
       const on = state.cats.includes(a.key)
       return { ...state, cats: on ? state.cats.filter((k) => k !== a.key) : [...state.cats, a.key] }
@@ -70,7 +75,7 @@ function reducer(state, a) {
     case 'restore':
       return a.state
     case 'reset':
-      return { ...initialTrip, mode: state.mode, day: state.day, depart: state.depart, arriveBy: state.arriveBy, budget: state.budget, seed: uid() }
+      return { ...initialTrip, pace: state.pace, food: state.food, mode: state.mode, day: state.day, depart: state.depart, arriveBy: state.arriveBy, budget: state.budget, seed: uid() }
     default:
       return state
   }
@@ -91,8 +96,12 @@ function withTimes(t) {
 function load() {
   try {
     const hash = location.hash.startsWith('#t=') ? location.hash.slice(3) : ''
-    if (hash) return withTimes({ ...initialTrip, ...JSON.parse(fromB64(decodeURIComponent(hash))) })
     const saved = localStorage.getItem(STORAGE_KEY)
+    if (hash) {
+      // Shared trip, but keep your own food preferences.
+      const food = saved ? JSON.parse(saved).food : undefined
+      return withTimes({ ...initialTrip, ...(food ? { food } : {}), ...JSON.parse(fromB64(decodeURIComponent(hash))) })
+    }
     if (saved) return withTimes({ ...initialTrip, ...JSON.parse(saved) })
   } catch {
     /* ignore corrupt state */
@@ -101,8 +110,8 @@ function load() {
 }
 
 export function shareUrl(trip) {
-  const { start, end, endMode, stops, mode, day, depart, arriveBy } = trip
-  const payload = toB64(JSON.stringify({ start, end, endMode, stops, mode, day, depart, arriveBy }))
+  const { start, end, endMode, stops, mode, day, depart, arriveBy, pace } = trip
+  const payload = toB64(JSON.stringify({ start, end, endMode, stops, mode, day, depart, arriveBy, pace }))
   return `${location.origin}${location.pathname}#t=${encodeURIComponent(payload)}`
 }
 

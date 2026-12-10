@@ -15,6 +15,8 @@ Built for people who don't know much about an area beforehand and want to be sur
 - **Make it fit**: one tap trims visit times or drops stops when the trip runs late (meals and pinned stops stay).
 - **Opening hours**: each stop is checked against your arrival time on the chosen day; closed places are left out of ideas.
 - **Weather-aware**: pick a day and see the forecast; rain puts indoor ideas first, Surprise me keeps outdoor stops out of the rain and times a viewpoint for sunset.
+- **Pace**: Chill (fewer, longer stops), Balanced or Packed (more, shorter stops) steers Surprise me.
+- **Food preferences**: diet (vegetarian, vegan, gluten-free), kind of place, cuisine and your own mealtimes; meals pick open places that match, and say so when nothing nearby does.
 - **Resilient data**: falls back to Nominatim when Overpass is down, and caches ideas, routes, photos and weather in the browser (used stale if a service fails).
 - **Now mode**: start from the current time; a live card shows where you should be, what's next, directions, and a one-tap check-in that re-plans the rest of the day.
 - **Add to calendar**: download an .ics file with each stop as an event.

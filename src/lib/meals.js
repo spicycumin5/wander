@@ -16,27 +16,99 @@ const toMin = (t) => {
   return hh * 60 + mm
 }
 
+export const DIETS = [
+  { key: 'any', label: 'Any' },
+  { key: 'vegetarian', label: 'Vegetarian' },
+  { key: 'vegan', label: 'Vegan' },
+  { key: 'gluten_free', label: 'Gluten-free' },
+]
+export const STYLES = [
+  { key: 'any', label: 'Any' },
+  { key: 'cafe', label: 'Café' },
+  { key: 'restaurant', label: 'Restaurant' },
+  { key: 'pub', label: 'Pub' },
+]
+export const defaultFood = { diet: 'any', style: 'any', cuisine: '', times: {} }
+
 /**
- * Meals whose usual window overlaps the trip by at least 45 minutes, with the
- * time we'd aim for (the usual time, nudged into the trip if needed).
+ * Meals that fit the trip, with the time we'd aim for.
+ *  • A time the user set for a meal wins, as long as it's inside the trip.
+ *  • Otherwise: meals whose usual window overlaps the trip by 45+ minutes,
+ *    aimed at the usual time (nudged into the trip if needed).
  * Times are "minutes since the trip's day started" and may run past midnight.
  */
 export function mealsInTrip(trip) {
   const start = toMin(trip.depart)
   const end = start + trip.budget
+  const food = trip.food || defaultFood
+  const kindsFor = (m) => (food.style && food.style !== 'any' ? [food.style] : m.kinds)
   const out = []
   for (const m of MEALS) {
+    const custom = food.times?.[m.key]
+    if (custom) {
+      const t = toMin(custom)
+      const at = [t, t + 1440].find((x) => x >= start && x <= end - 20)
+      if (at != null) out.push({ ...m, kinds: kindsFor(m), at, custom: true })
+      continue
+    }
     for (const shift of [0, 1440]) {
       const from = Math.max(m.from + shift, start)
       const to = Math.min(m.to + shift, end)
       if (to - from >= 45) {
         const at = Math.min(Math.max(m.target + shift, from), to - m.dwell / 2)
-        out.push({ ...m, at })
+        out.push({ ...m, kinds: kindsFor(m), at })
         break
       }
     }
   }
   return out
+}
+
+/** A short key for the current food preferences, to tell when meals were picked under older ones. */
+export const prefsKey = (food = defaultFood) => [food.diet, food.style, (food.cuisine || '').trim().toLowerCase()].join('|')
+
+const yes = (v) => v === 'yes' || v === 'only'
+const DIET_WORDS = { vegetarian: /vegetarian|veggie|vegan/i, vegan: /vegan/i, gluten_free: /gluten/i }
+
+/** Does a place suit the diet? true / false / null (unknown). */
+function dietFit(p, diet) {
+  if (!diet || diet === 'any') return true
+  if (yes(p.diet?.[diet]) || (diet === 'vegetarian' && yes(p.diet?.vegan))) return true
+  if (DIET_WORDS[diet]?.test(`${p.name} ${p.cuisine}`)) return true
+  if (p.diet?.[diet] === 'no') return false
+  return null
+}
+
+function cuisineFit(p, cuisine) {
+  const words = (cuisine || '').toLowerCase().split(/[,;/]|\s+or\s+/).map((w) => w.trim()).filter(Boolean)
+  if (!words.length) return true
+  const hay = `${p.cuisine} ${p.name}`.toLowerCase().replace(/_/g, ' ')
+  return words.some((w) => hay.includes(w))
+}
+
+/**
+ * Narrow eateries to the user's preferences, loosening when nothing nearby fits.
+ * Returns { places, note } where note explains any compromise.
+ */
+export function filterByPrefs(places, food = defaultFood, isOpen = () => true) {
+  let list = places.filter((p) => isOpen(p))
+  if (!list.length) list = places
+  const notes = []
+  if (food.diet && food.diet !== 'any') {
+    const label = DIETS.find((d) => d.key === food.diet).label.toLowerCase()
+    const sure = list.filter((p) => dietFit(p, food.diet) === true)
+    if (sure.length) list = sure
+    else {
+      list = list.filter((p) => dietFit(p, food.diet) !== false)
+      notes.push(`no places marked ${label} nearby`)
+    }
+  }
+  if (food.cuisine?.trim()) {
+    const match = list.filter((p) => cuisineFit(p, food.cuisine))
+    if (match.length) list = match
+    else notes.push(`no ${food.cuisine.trim()} nearby`)
+  }
+  return { places: list, note: notes.length ? `${notes.join(', ')}, so this is the closest good option` : null }
 }
 
 /**

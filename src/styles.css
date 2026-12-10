@@ -172,6 +172,34 @@ svg { flex: none; display: block; }
 .meal-chip.on .meal-name { color: var(--accent); }
 .meal-time { font-size: 12px; font-variant-numeric: tabular-nums; }
 .muted-text { color: var(--muted); font-weight: 400; }
+.meals-label { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.icon.small { width: 26px; height: 26px; }
+.meal-none { font-size: 12px; }
+.pref-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pref-row .seg button { height: 28px; font-size: 12px; padding: 0 8px; }
+.food-prefs {
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface);
+}
+.pref-input {
+  flex: 1; min-width: 0; max-width: 220px; height: 32px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px;
+}
+.pref-input:hover { border-color: var(--faint); }
+.pref-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+.pref-times { display: flex; flex-direction: column; gap: 6px; }
+.pref-time { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pref-time .time-label { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.pref-time input {
+  width: 128px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-ctl);
+  background: var(--surface); color: var(--faint); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.pref-time input.set { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+.pref-usual { color: var(--faint); }
+.pref-auto { border: none; background: none; padding: 0; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.pref-auto:hover { text-decoration: underline; }
+.pref-note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.btn.repick { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .time-field { display: flex; flex-direction: column; gap: 4px; }
 .time-label { font-size: 12px; color: var(--muted); }
 .time-field input {

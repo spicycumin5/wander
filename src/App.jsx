@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useMemo, useRef, useState } from 'react'
 import {
   ArrowCounterClockwise,
   ArrowRight,
@@ -24,7 +24,10 @@ import {
   X,
 } from '@phosphor-icons/react'
 import FoodPrefs from './components/FoodPrefs.jsx'
-import MapView from './components/MapView.jsx'
+import ServiceStatus from './components/ServiceStatus.jsx'
+
+// The map (Leaflet) is the biggest part of the app: load it separately so the panel shows first.
+const MapView = lazy(() => import('./components/MapView.jsx'))
 import NowCard from './components/NowCard.jsx'
 import ReachCheck from './components/ReachCheck.jsx'
 import SearchBox from './components/SearchBox.jsx'
@@ -389,12 +392,15 @@ export default function App() {
       <aside className="panel" ref={panelRef} onScroll={onPanelScroll} data-tab={trip.start ? tab : 'plan'}>
         <header className="brand">
           <h1>Wander</h1>
-          {trip.start && (
-            <div className="row-actions">
-              <button className="icon" onClick={share} title="Copy share link" aria-label="Copy share link"><LinkSimple size={18} /></button>
-              <button className="icon" onClick={clearAll} title="Start over" aria-label="Start over"><ArrowCounterClockwise size={18} /></button>
-            </div>
-          )}
+          <div className="row-actions">
+            <ServiceStatus />
+            {trip.start && (
+              <>
+                <button className="icon" onClick={share} title="Copy share link" aria-label="Copy share link"><LinkSimple size={18} /></button>
+                <button className="icon" onClick={clearAll} title="Start over" aria-label="Start over"><ArrowCounterClockwise size={18} /></button>
+              </>
+            )}
+          </div>
         </header>
 
         {trip.start && (
@@ -572,6 +578,7 @@ export default function App() {
       </aside>
 
       <main className="stage">
+        <Suspense fallback={<div className="map map-loading" aria-label="Loading map" role="img" />}>
         <MapView
           trip={trip}
           waypoints={waypoints}
@@ -585,6 +592,7 @@ export default function App() {
           onAddPoi={addPoi}
           onCenter={(c) => (center.current = { lat: c.lat, lng: c.lng })}
         />
+        </Suspense>
         {placing && (
           <div className="hint">
             {PLACE_HINT[placing]}

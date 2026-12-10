@@ -37,12 +37,27 @@ Built for people who don't know much about an area beforehand and want to be sur
 | Opening hours | OpenStreetMap API (by element id) |
 | Weather | Open-Meteo |
 
+### Rate limits and service health
+
+These services are free and shared, so Wander is careful with them:
+
+- Nominatim requests are queued app-wide to one per second, as its usage policy asks.
+- A service that answers "too many requests" (429, or a 403 ban) is paused for its `Retry-After` time (60 s if none), and Wander uses fallbacks and saved results meanwhile.
+- Results are cached in the browser, so reopening a trip makes few or no requests.
+
+To see whether rate limiting is a problem:
+
+- **In the app**: the pulse icon in the header opens *Service status*: requests, failures, rate-limit answers, response times and peak request rates per service over the last 10 minutes, compared with each service's published limit. The icon gets a dot when something needs attention.
+- **From a terminal**: `npm run check:services` sends one small request to each service (about 15 in total) and reports status, response time, any rate-limit headers, and free Overpass query slots. It exits with code 2 if a service refused or limited the check.
+
 ## Run it
 
 ```sh
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # production build in dist/
+npm test         # unit tests (Vitest)
+npm run check:services   # live check of the free services
 ```
 
 React 19, Vite, Leaflet / react-leaflet, dnd-kit, Phosphor icons.

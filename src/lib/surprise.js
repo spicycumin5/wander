@@ -1,6 +1,6 @@
 import { isClosedForTrip, moodBoost } from './mood.js'
 import { CAT } from './categories.js'
-import { cheapestInsertion, haversine, kmToMin, pathKm, seededRandom, uid } from './geo.js'
+import { cheapestInsertion, haversine, kmToMin, modeOf, pathKm, seededRandom, uid } from './geo.js'
 
 export function poiToStop(p) {
   return {
@@ -71,7 +71,7 @@ export function surpriseStops(trip, pois, seed, ctx) {
     for (const c of cats) if (byCat.get(c)[round]) ordered.push(byCat.get(c)[round])
   }
 
-  const maxStops = trip.mode === 'car' ? 6 : 5
+  const maxStops = modeOf(trip.mode).maxStops
   let stops = [...pinned]
   for (const p of ordered) {
     if (stops.length >= maxStops) break

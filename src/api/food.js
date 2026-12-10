@@ -1,4 +1,5 @@
 import { fetchJSON } from './http.js'
+import { modeOf } from '../lib/geo.js'
 
 // Restaurants, cafés and pubs near a point, via Photon's tag filter (fast, no key).
 const cache = new Map()
@@ -24,7 +25,7 @@ async function byKind(kind, point, radiusKm, signal) {
 }
 
 export async function findEateries(point, kinds, mode, signal) {
-  const radiusKm = mode === 'car' ? 2.5 : 0.7
+  const radiusKm = modeOf(mode).food
   const key = `${point.lat.toFixed(3)},${point.lng.toFixed(3)},${kinds.join()},${mode}`
   if (!cache.has(key)) {
     const p = (async () => {

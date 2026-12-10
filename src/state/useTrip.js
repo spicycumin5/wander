@@ -9,7 +9,7 @@ export const initialTrip = {
   end: null,
   endMode: 'point', // 'point' | 'loop'
   stops: [], // { id, lat, lng, name, cat?, dwell, pinned?, poiId? }
-  mode: 'car', // 'car' | 'foot'
+  mode: 'car', // 'car' | 'bike' | 'foot'
   day: 0, // 0 = today, 1 = tomorrow, … (for weather and opening hours)
   checkin: null, // Now mode: { id, at, day } = arrived at waypoint `id` at minute `at`
   depart: '10:00', // leave the start at

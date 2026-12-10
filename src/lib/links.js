@@ -1,3 +1,4 @@
+import { modeOf } from './geo.js'
 // Deep links that open a place or the whole route in Google Maps / Apple Maps.
 // Both use public URL schemes (no API key); on phones they open the native apps.
 
@@ -23,7 +24,7 @@ export function googleRouteUrl(waypoints, mode) {
     api: '1',
     origin: ll(origin),
     destination: ll(destination),
-    travelmode: mode === 'car' ? 'driving' : 'walking',
+    travelmode: modeOf(mode).google,
   })
   if (rest.length) params.set('waypoints', rest.slice(0, 9).map(ll).join('|'))
   return `https://www.google.com/maps/dir/?${params}`

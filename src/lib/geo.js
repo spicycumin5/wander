@@ -22,12 +22,29 @@ export function samplePoints(line, max) {
   return out
 }
 
-// Rough travel speeds (km/h) and a "roads aren't straight" factor for estimates.
-export const SPEED = { car: 50, foot: 4.8 }
+/**
+ * Everything that differs by travel mode, in one place.
+ *  speed      rough km/h for straight-line estimates
+ *  osrm       FOSSGIS routing profile
+ *  google     Google Maps travelmode
+ *  corridor   metres either side of the start→end route to look for ideas
+ *  explore    [min m, max m, m per hour of trip] radius around the start
+ *  food       km radius when looking for somewhere to eat
+ *  maxStops   most stops "Surprise me" adds
+ *  detourNorm minutes of detour that count as "a lot" when ranking ideas
+ */
+export const MODES = {
+  car: { label: 'Drive', doing: 'Driving', verb: 'Drive', speed: 50, osrm: 'routed-car', google: 'driving', corridor: 2500, explore: [3000, 10000, 2000], food: 2.5, maxStops: 6, detourNorm: 40 },
+  bike: { label: 'Bike', doing: 'Cycling', verb: 'Cycle', speed: 14, osrm: 'routed-bike', google: 'bicycling', corridor: 900, explore: [1500, 6000, 1200], food: 1.2, maxStops: 6, detourNorm: 30 },
+  foot: { label: 'Walk', doing: 'Walking', verb: 'Walk', speed: 4.8, osrm: 'routed-foot', google: 'walking', corridor: 400, explore: [800, 2500, 500], food: 0.7, maxStops: 5, detourNorm: 25 },
+}
+export const modeOf = (m) => MODES[m] || MODES.car
+// "Roads aren't straight" factor for estimates.
+export const SPEED = Object.fromEntries(Object.entries(MODES).map(([k, v]) => [k, v.speed]))
 const WIND = 1.3
 
 export function kmToMin(km, mode) {
-  return ((km * WIND) / SPEED[mode]) * 60
+  return ((km * WIND) / modeOf(mode).speed) * 60
 }
 
 export function pathKm(points) {

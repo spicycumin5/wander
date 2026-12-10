@@ -1,5 +1,5 @@
 import { CheckCircle, NavigationArrow } from '@phosphor-icons/react'
-import { addMinutes, fmtMin } from '../lib/geo.js'
+import { addMinutes, fmtMin, modeOf } from '../lib/geo.js'
 
 const clock = (m) => addMinutes('00:00', m)
 
@@ -8,7 +8,7 @@ function directionsUrl(to, mode) {
   const params = new URLSearchParams({
     api: '1',
     destination: `${to.lat.toFixed(6)},${to.lng.toFixed(6)}`,
-    travelmode: mode === 'car' ? 'driving' : 'walking',
+    travelmode: modeOf(mode).google,
   })
   return `https://www.google.com/maps/dir/?${params}`
 }

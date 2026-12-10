@@ -1,5 +1,5 @@
 import { googlePlaceUrl } from './links.js'
-import { fmtMin } from './geo.js'
+import { fmtMin, modeOf } from './geo.js'
 
 // Calendar export: one event per stop (plus arrival at the destination),
 // as an .ics file that Google, Apple and Outlook calendars can import.
@@ -44,7 +44,7 @@ function utcNow() {
  * @param schedule  { arrivals[], leaves[] } in minutes since that midnight
  */
 export function buildIcs({ trip, waypoints, schedule, date }) {
-  const verb = trip.mode === 'car' ? 'Drive' : 'Walk'
+  const verb = modeOf(trip.mode).verb
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Wander//Trip planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Wander trip']
   const day = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
   const stopIds = new Set(trip.stops.map((s) => s.id))

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { getRoute } from '../api/routing.js'
 import { getPois } from '../api/pois.js'
 import { CAT } from '../lib/categories.js'
-import { cheapestInsertion, haversine, kmToMin, seededRandom } from '../lib/geo.js'
+import { cheapestInsertion, haversine, kmToMin, modeOf, seededRandom } from '../lib/geo.js'
 import { isClosedForTrip, moodBoost } from '../lib/mood.js'
 import { hoursForStops } from '../api/osmhours.js'
 
@@ -49,9 +49,8 @@ export function useRoute(waypoints, mode) {
 /** Search radius for "around me" exploration, based on the time budget. */
 export function exploreRadius(mode, budgetMin) {
   const h = budgetMin / 60
-  return mode === 'car'
-    ? Math.round(Math.min(10000, Math.max(3000, h * 2000)))
-    : Math.round(Math.min(2500, Math.max(800, h * 500)))
+  const [min, max, perHour] = modeOf(mode).explore
+  return Math.round(Math.min(max, Math.max(min, h * perHour)))
 }
 
 /**
@@ -63,7 +62,7 @@ export function usePois(trip) {
   const [state, setState] = useState({ status: 'idle', list: [] })
   const { start, end, endMode, mode, budget } = trip
   const corridor = endMode === 'point' && end
-  const radius = corridor ? (mode === 'car' ? 2500 : 400) : exploreRadius(mode, budget)
+  const radius = corridor ? modeOf(mode).corridor : exploreRadius(mode, budget)
   const key = [start?.lat, start?.lng, corridor && end.lat, corridor && end.lng, mode, radius].join('|')
 
   useEffect(() => {
@@ -123,7 +122,7 @@ export function useDeck(pois, trip, waypoints, ctx) {
           (p.thumb ? 0.2 : 0) +
           (p.blurb ? 0.1 : 0) +
           moodBoost(p.cat, ctx?.mood) -
-          Math.min(1, detourMin / (trip.mode === 'car' ? 40 : 25))
+          Math.min(1, detourMin / modeOf(trip.mode).detourNorm)
         return { ...p, insertAt: ins.index, detourMin, score }
       })
       .sort((a, b) => b.score - a.score)

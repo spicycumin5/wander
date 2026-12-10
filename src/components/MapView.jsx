@@ -64,6 +64,17 @@ function CenterReporter({ onCenter }) {
 }
 
 // Fit the view when the trip's frame changes (start, end, stop count), not on every tweak.
+/** Leaflet doesn't notice its container resizing (the phone sheet grows and shrinks). */
+function ResizeWatcher() {
+  const map = useMap()
+  useEffect(() => {
+    const ro = new ResizeObserver(() => map.invalidateSize({ pan: false }))
+    ro.observe(map.getContainer())
+    return () => ro.disconnect()
+  }, [map])
+  return null
+}
+
 function AutoFit({ points, line, area }) {
   const map = useMap()
   const frameKey = points.map((p) => p.id).join() + (area?.center ? `r${area.radius}` : '')
@@ -117,7 +128,8 @@ export default function MapView({ trip, waypoints, route, deck, focusId, area, p
     [waypoints, routeLine],
   )
   const drag = (id) => ({ dragend: (e) => onMovePoint(id, e.target.getLatLng()) })
-  const walking = trip.mode === 'foot'
+  // Walking: dotted line. Cycling: dashed. Driving: solid.
+  const dash = trip.mode === 'foot' ? '1 8' : trip.mode === 'bike' ? '8 7' : null
 
   return (
     <MapContainer center={[48.8566, 2.3522]} zoom={5} className={`map ${placing ? 'placing' : ''}`} zoomControl={false}>
@@ -127,6 +139,7 @@ export default function MapView({ trip, waypoints, route, deck, focusId, area, p
       />
       <ClickToPlace placing={placing} onPlace={onPlace} />
       <CenterReporter onCenter={onCenter} />
+      <ResizeWatcher />
       <AutoFit points={waypoints.length ? waypoints : trip.start ? [trip.start] : []} line={routeLine} area={area} />
 
       {area?.center && (
@@ -136,7 +149,7 @@ export default function MapView({ trip, waypoints, route, deck, focusId, area, p
       {routeLine && (
         <>
           <Polyline positions={routeLine} pathOptions={{ className: 'route-casing', weight: 8, opacity: 1 }} />
-          <Polyline positions={routeLine} pathOptions={{ className: 'route-line', weight: 4, dashArray: walking ? '1 8' : null, lineCap: 'round' }} />
+          <Polyline positions={routeLine} pathOptions={{ className: 'route-line', weight: 4, dashArray: dash, lineCap: 'round' }} />
         </>
       )}
       {fallbackLine && <Polyline positions={fallbackLine} pathOptions={{ className: 'route-fallback', weight: 2, dashArray: '6 8' }} />}

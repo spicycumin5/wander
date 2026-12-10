@@ -1,11 +1,8 @@
 import { fetchJSON } from './http.js'
-import { haversine } from '../lib/geo.js'
+import { MODES, haversine } from '../lib/geo.js'
 
-// FOSSGIS-hosted OSRM servers: separate car and foot profiles, no API key.
-const BASE = {
-  car: 'https://routing.openstreetmap.de/routed-car',
-  foot: 'https://routing.openstreetmap.de/routed-foot',
-}
+// FOSSGIS-hosted OSRM servers: separate car, bike and foot profiles, no API key.
+const BASE = Object.fromEntries(Object.entries(MODES).map(([k, v]) => [k, `https://routing.openstreetmap.de/${v.osrm}`]))
 
 const coordStr = (pts) => pts.map((p) => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`).join(';')
 

@@ -4,9 +4,9 @@ import { modeOf } from '../lib/geo.js'
 
 // Restaurants, cafés and pubs near a point. Nominatim first: its extra tags
 // carry cuisine, diet options and opening hours, which meal preferences need.
-// Photon (no tags) is the fallback.
+// Photon (no tags) is the fallback. Nominatim's one-request-per-second limit
+// is enforced app-wide in http.js.
 const cache = new Map()
-const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function box(point, radiusKm) {
   const dLat = radiusKm / 111
@@ -73,7 +73,6 @@ async function search(kinds, point, radiusKm, signal) {
     } catch (e) {
       if (signal?.aborted) throw e
     }
-    if (kinds.length > 1) await wait(1100) // Nominatim: one request per second
   }
   if (!ok) {
     const lists = await Promise.allSettled(kinds.map((k) => photonKind(k, point, radiusKm, signal)))

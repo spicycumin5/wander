@@ -136,7 +136,6 @@ const PHRASES = {
   art: ['artwork', 'arts centre'],
   food: ['cafe', 'bakery', 'marketplace'],
 }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function bboxOf(area) {
   const pts = area.line ? samplePoints(area.line, 60).map(([lat, lng]) => ({ lat, lng })) : [area.center]
@@ -149,7 +148,7 @@ function bboxOf(area) {
   return { pts, box: [Math.min(...lngs) - dLng, Math.max(...lats) + dLat, Math.max(...lngs) + dLng, Math.min(...lats) - dLat] }
 }
 
-/** OSM places by type via Nominatim, one request per second (its usage policy). */
+/** OSM places by type via Nominatim (spaced to one request per second in http.js). */
 async function nominatim(area, signal) {
   const { pts, box } = bboxOf(area)
   const out = []
@@ -182,7 +181,6 @@ async function nominatim(area, signal) {
       } catch (e) {
         if (signal?.aborted) throw e
       }
-      await wait(1100)
     }
   }
   if (!ok) throw new Error('nominatim down')

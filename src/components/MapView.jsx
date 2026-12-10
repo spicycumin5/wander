@@ -2,12 +2,20 @@ import { useEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { ArrowsClockwise, FlagCheckered, Plus } from '@phosphor-icons/react'
 import { CAT } from '../lib/categories.js'
 import { fmtMin } from '../lib/geo.js'
 import { useDetails } from '../api/details.js'
 import MapLinks from './MapLinks.jsx'
+import { record } from '../api/monitor.js'
+
+// Map tiles load outside fetchJSON, so report them to the service monitor here.
+const tileEvents = {
+  tileload: () => record('tiles', { status: 200 }),
+  tileerror: () => record('tiles', { error: new Error('tile failed') }),
+}
 
 // Leaflet markers take HTML strings, so icons are rendered to static SVG once and cached.
 const iconCache = new Map()
@@ -136,6 +144,7 @@ export default function MapView({ trip, waypoints, route, deck, focusId, area, p
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, OSRM, Wikipedia'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        eventHandlers={tileEvents}
       />
       <ClickToPlace placing={placing} onPlace={onPlace} />
       <CenterReporter onCenter={onCenter} />

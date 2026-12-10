@@ -33,7 +33,6 @@ const sameName = (a, b) => {
   const x = norm(a || '')
   return Boolean(x) && (x === b || x.includes(b) || b.includes(x))
 }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 // When Photon is struggling, skip it for a while instead of waiting on every stop.
 let photonDownUntil = 0
 
@@ -96,13 +95,12 @@ export async function hoursForStops(stops, signal) {
       refs.set(s.id, direct)
       continue
     }
-    const usedNominatim = Date.now() <= photonDownUntil
     try {
       refs.set(s.id, await findRef(s, signal))
     } catch (e) {
       if (signal?.aborted) throw e
     }
-    if (usedNominatim || Date.now() <= photonDownUntil) await wait(1100) // Nominatim allows one request per second
+    // (Nominatim's one-request-per-second limit is enforced in http.js.)
   }
   const known = [...refs.values()].filter(Boolean)
   const hours = known.length ? await getHours(known, signal) : new Map()

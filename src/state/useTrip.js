@@ -10,6 +10,7 @@ export const initialTrip = {
   endMode: 'point', // 'point' | 'loop'
   stops: [], // { id, lat, lng, name, cat?, dwell, pinned?, poiId? }
   mode: 'car', // 'car' | 'foot'
+  day: 0, // 0 = today, 1 = tomorrow, … (for weather and opening hours)
   depart: '10:00', // leave the start at
   arriveBy: '14:00', // be at the destination (or done) by
   budget: 240, // minutes; always derived from depart → arriveBy
@@ -61,7 +62,7 @@ function reducer(state, a) {
     case 'restore':
       return a.state
     case 'reset':
-      return { ...initialTrip, mode: state.mode, depart: state.depart, arriveBy: state.arriveBy, budget: state.budget, seed: uid() }
+      return { ...initialTrip, mode: state.mode, day: state.day, depart: state.depart, arriveBy: state.arriveBy, budget: state.budget, seed: uid() }
     default:
       return state
   }
@@ -92,8 +93,8 @@ function load() {
 }
 
 export function shareUrl(trip) {
-  const { start, end, endMode, stops, mode, depart, arriveBy } = trip
-  const payload = toB64(JSON.stringify({ start, end, endMode, stops, mode, depart, arriveBy }))
+  const { start, end, endMode, stops, mode, day, depart, arriveBy } = trip
+  const payload = toB64(JSON.stringify({ start, end, endMode, stops, mode, day, depart, arriveBy }))
   return `${location.origin}${location.pathname}#t=${encodeURIComponent(payload)}`
 }
 
@@ -112,3 +113,14 @@ export function useTrip() {
 
   return [trip, dispatch]
 }
+
+/** The trip's calendar day (local midnight). */
+export function tripDate(day = 0) {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() + day)
+  return d
+}
+
+export const isoDate = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

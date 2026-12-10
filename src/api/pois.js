@@ -55,7 +55,12 @@ async function overpass(area, signal) {
     (c) => `(${c.osm.map((f) => `nwr(${around})${f}["name"];`).join('')});out center tags 50;`,
   ).join('\n')
   const query = `[out:json][timeout:20];\n${blocks}`
+  const data = await overpassQuery(query, signal, 30000)
+  return data.elements.map(fromOsm).filter(Boolean)
+}
 
+/** Run an Overpass query, trying mirrors in turn and remembering the one that worked. */
+export async function overpassQuery(query, signal, timeoutMs = 30000) {
   let lastErr
   for (let n = 0; n < OVERPASS.length; n++) {
     const i = (preferred + n) % OVERPASS.length
@@ -64,11 +69,11 @@ async function overpass(area, signal) {
         method: 'POST',
         body: new URLSearchParams({ data: query }),
         signal,
-        timeoutMs: 30000,
+        timeoutMs,
       })
       if (!Array.isArray(data.elements)) throw new Error('bad response')
       preferred = i
-      return data.elements.map(fromOsm).filter(Boolean)
+      return data
     } catch (e) {
       if (signal?.aborted) throw e
       lastErr = e
@@ -104,6 +109,7 @@ function fromOsm(el) {
     wiki: t.wikipedia && /^[a-z-]+:/.test(t.wikipedia) ? t.wikipedia : null,
     thumb: null,
     url: t.website || null,
+    hours: t.opening_hours || '',
   }
 }
 

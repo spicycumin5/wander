@@ -1,3 +1,4 @@
+import { isClosedForTrip, moodBoost } from './mood.js'
 import { CAT } from './categories.js'
 import { cheapestInsertion, haversine, kmToMin, pathKm, seededRandom, uid } from './geo.js'
 
@@ -15,6 +16,8 @@ export function poiToStop(p) {
     thumb: p.thumb || null,
     blurb: p.blurb || '',
     url: p.url || null,
+    // Opening hours: known from OSM, or looked up later by OSM id.
+    hours: p.hours || undefined,
   }
 }
 
@@ -35,7 +38,7 @@ export function estimateMinutes(trip, stops) {
  * Pinned stops are kept; everything else is re-rolled (preferring places
  * that weren't in the previous roll).
  */
-export function surpriseStops(trip, pois, seed) {
+export function surpriseStops(trip, pois, seed, ctx) {
   // Pinned stops and planned meals survive a re-roll.
   const pinned = trip.stops.filter((s) => s.pinned || s.meal)
   const pinnedIds = new Set(pinned.map((s) => s.poiId))
@@ -44,13 +47,14 @@ export function surpriseStops(trip, pois, seed) {
   const openEnd = !trip.end && trip.endMode !== 'loop'
 
   const pool = pois
-    .filter((p) => trip.cats.includes(p.cat) && !skipped.has(p.id) && !pinnedIds.has(p.id))
+    .filter((p) => trip.cats.includes(p.cat) && !skipped.has(p.id) && !pinnedIds.has(p.id) && !isClosedForTrip(p, ctx))
     .map((p) => ({
       p,
       score:
         seededRandom(p.id + seed) +
         (p.famous ? (trip.gems ? -0.4 : 0.35) : trip.gems ? 0.35 : 0) +
-        (p.thumb ? 0.15 : 0) -
+        (p.thumb ? 0.15 : 0) +
+        moodBoost(p.cat, ctx?.mood) -
         (previous.has(p.id) ? 0.9 : 0),
     }))
     .sort((a, b) => b.score - a.score)

@@ -1,0 +1,36 @@
+# Wander
+
+A spontaneous trip planner. Pick where you start, when you leave and when you need to be done; Wander suggests places along the way, fits them into your time, and draws the route and a timeline.
+
+Built for people who don't know much about an area beforehand and want to be surprised.
+
+## Features
+
+- **Text-first places**: type a start, destination or stop, or tap the map. Destination is optional: one way, loop back, or a surprise destination.
+- **Times, not durations**: set *Leave at* and *Arrive by*; the plan fits the window and warns when it runs late.
+- **Surprise me**: fills the day with a varied mix of nearby places. Pin stops to keep them when re-rolling.
+- **Ideas nearby**: browse suggestions with photos and summaries, sorted by picks or least detour.
+- **Meals**: add breakfast, lunch or dinner; a nearby place to eat is slotted in where you'll be at that time.
+- **Drag to reorder**, optimise the order, adjust time at each stop, undo removals.
+- **Open in Google or Apple Maps**: any place, or the whole route.
+- Saved in the browser and shareable by link. Light and dark mode, works on phones.
+
+## Data (all free, no API keys)
+
+| Purpose | Service |
+| --- | --- |
+| Map tiles | OpenStreetMap |
+| Search | Photon (komoot), Nominatim fallback |
+| Routing (car and foot) | OSRM via routing.openstreetmap.de |
+| Places | Overpass API and Wikipedia geosearch |
+| Photos and summaries | Wikipedia REST API |
+
+## Run it
+
+```sh
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # production build in dist/
+```
+
+React 19, Vite, Leaflet / react-leaflet, dnd-kit, Phosphor icons.

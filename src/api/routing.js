@@ -1,5 +1,6 @@
 import { fetchJSON } from './http.js'
 import { MODES, haversine } from '../lib/geo.js'
+import { DAY, cached } from '../lib/persist.js'
 
 // FOSSGIS-hosted OSRM servers: separate car, bike and foot profiles, no API key.
 const BASE = Object.fromEntries(Object.entries(MODES).map(([k, v]) => [k, `https://routing.openstreetmap.de/${v.osrm}`]))
@@ -7,8 +8,12 @@ const BASE = Object.fromEntries(Object.entries(MODES).map(([k, v]) => [k, `https
 const coordStr = (pts) => pts.map((p) => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`).join(';')
 
 /** Route through points in order → { line: [[lat,lng]...], legs: [{distance(m), duration(s)}], distance, duration } */
-export async function getRoute(points, mode, signal) {
+export function getRoute(points, mode, signal) {
   const url = `${BASE[mode]}/route/v1/driving/${coordStr(points)}?overview=full&geometries=geojson&steps=false`
+  return cached('route', url, DAY, () => fetchRoute(url, signal), { max: 15 })
+}
+
+async function fetchRoute(url, signal) {
   const data = await fetchJSON(url, { signal, timeoutMs: 20000 })
   if (data.code !== 'Ok') throw new Error(data.message || data.code)
   const r = data.routes[0]

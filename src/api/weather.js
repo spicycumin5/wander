@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchJSON } from './http.js'
+import { HOUR, cached } from '../lib/persist.js'
 
 // Forecast for the trip's day from Open-Meteo (free, no key, ~16 days ahead).
 const cache = new Map()
@@ -27,7 +28,7 @@ async function getForecast(lat, lng, date) {
       start_date: date,
       end_date: date,
     })
-    const p = fetchJSON(`https://api.open-meteo.com/v1/forecast?${params}`, { timeoutMs: 10000 })
+    const p = cached('weather', key, HOUR, () => fetchJSON(`https://api.open-meteo.com/v1/forecast?${params}`, { timeoutMs: 10000 }), { max: 20 })
     cache.set(key, p)
     p.catch(() => cache.delete(key))
   }
@@ -83,6 +84,13 @@ function summarize(d, from, to) {
   const mid = hours[Math.floor(hours.length / 2)]
   const sunset = d.daily?.sunset?.[0] ? toMin(d.daily.sunset[0]) : null
   const wet = wettest.rain >= 50 || wetHours >= hours.length / 2
+  // Chance of rain (0–1) for each hour of the day, used to time outdoor stops.
+  const rainByHour = d.hourly.time.map((t, i) => {
+    const p = (d.hourly.precipitation_probability[i] ?? 0) / 100
+    const wetCode = ['rain', 'snow', 'storm'].includes(weatherKind(d.hourly.weather_code[i]))
+    return Math.max(p, wetCode ? 0.6 : 0)
+  })
+  const sunsetDry = sunset != null && (rainByHour[Math.floor(sunset / 60)] ?? 0) < 0.5
   return {
       kind: wet ? weatherKind(wettest.code) === 'clear' ? 'rain' : weatherKind(wettest.code) : weatherKind(mid.code),
       low: Math.round(Math.min(...temps)),
@@ -91,6 +99,7 @@ function summarize(d, from, to) {
       rainAt: wettest.min,
       wet,
       sunset,
-      sunsetInTrip: sunset != null && sunset >= from && sunset <= to && !wet,
+      sunsetInTrip: sunset != null && sunset >= from && sunset <= to && sunsetDry,
+      rainByHour,
   }
 }

@@ -1,11 +1,14 @@
 import { fetchJSON } from './http.js'
 import { CATEGORIES, classifyTags, classifyText } from '../lib/categories.js'
 import { haversine, samplePoints } from '../lib/geo.js'
+import { DAY, cached } from '../lib/persist.js'
 
-// Two free sources, merged:
+// Free sources, merged:
 //  • Overpass (OpenStreetMap) — great for hidden gems: viewpoints, waterfalls, street art…
+//  • Nominatim — the same OpenStreetMap places by type, used when Overpass is down.
 //  • Wikipedia geosearch — notable places, with photos and a one-line description.
 // Overpass mirrors are flaky, so we try several and remember the one that worked.
+// Results are cached in the browser for a week (and used stale if everything fails).
 const OVERPASS = [
   'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
@@ -22,20 +25,28 @@ const cache = new Map()
 export async function getPois(area, signal, onPartial) {
   const key = JSON.stringify(area.line ? samplePoints(area.line, 12) : area.center) + area.radius
   if (cache.has(key)) return cache.get(key)
+  const list = await cached('pois', key, 7 * DAY, () => fetchPois(area, signal, onPartial), { max: 8, keep: (l) => l.length > 0 })
+  cache.set(key, list)
+  return list
+}
 
+async function fetchPois(area, signal, onPartial) {
   // Wikipedia is fast; Overpass can take a while — show Wikipedia's ideas first.
   const wikiP = wikipedia(area, signal)
   if (onPartial) wikiP.then((w) => !signal?.aborted && onPartial(merge([], w))).catch(() => {})
-  const [osm, wiki] = await Promise.allSettled([overpass(area, signal), wikiP])
+  // OpenStreetMap places: Overpass first; if every mirror fails, Nominatim by type.
+  const osmP = overpass(area, signal).catch((e) => {
+    if (signal?.aborted) throw e
+    return nominatim(area, signal)
+  })
+  const [osm, wiki] = await Promise.allSettled([osmP, wikiP])
   if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
   const a = osm.status === 'fulfilled' ? osm.value : []
   const b = wiki.status === 'fulfilled' ? wiki.value : []
   if (!a.length && !b.length && osm.status === 'rejected' && wiki.status === 'rejected') {
     throw new Error('No suggestion source reachable')
   }
-  const merged = merge(a, b)
-  cache.set(key, merged)
-  return merged
+  return merge(a, b)
 }
 
 // ---------- Overpass ----------
@@ -111,6 +122,71 @@ function fromOsm(el) {
     url: t.website || null,
     hours: t.opening_hours || '',
   }
+}
+
+// ---------- Nominatim (fallback) ----------
+
+// Search phrases per category; Nominatim turns these into OSM type lookups.
+const PHRASES = {
+  view: ['viewpoint', 'peak'],
+  nature: ['park', 'garden', 'waterfall', 'nature reserve'],
+  historic: ['castle', 'monument', 'ruins', 'memorial'],
+  museum: ['museum', 'gallery'],
+  fun: ['attraction', 'zoo'],
+  art: ['artwork', 'arts centre'],
+  food: ['cafe', 'bakery', 'marketplace'],
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function bboxOf(area) {
+  const pts = area.line ? samplePoints(area.line, 60).map(([lat, lng]) => ({ lat, lng })) : [area.center]
+  const pad = area.radius / 1000
+  const lat0 = pts.reduce((s, p) => s + p.lat, 0) / pts.length
+  const dLat = pad / 111
+  const dLng = pad / (111 * Math.cos((lat0 * Math.PI) / 180))
+  const lats = pts.map((p) => p.lat)
+  const lngs = pts.map((p) => p.lng)
+  return { pts, box: [Math.min(...lngs) - dLng, Math.max(...lats) + dLat, Math.max(...lngs) + dLng, Math.min(...lats) - dLat] }
+}
+
+/** OSM places by type via Nominatim, one request per second (its usage policy). */
+async function nominatim(area, signal) {
+  const { pts, box } = bboxOf(area)
+  const out = []
+  let ok = 0
+  for (const cat of CATEGORIES) {
+    for (const phrase of PHRASES[cat.key] || []) {
+      if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
+      const params = new URLSearchParams({
+        q: phrase,
+        format: 'jsonv2',
+        limit: '40',
+        bounded: '1',
+        extratags: '1',
+        viewbox: box.map((n) => n.toFixed(4)).join(','),
+      })
+      try {
+        const data = await fetchJSON(`https://nominatim.openstreetmap.org/search?${params}`, { signal, timeoutMs: 12000 })
+        ok++
+        for (const r of data) {
+          const el = fromOsm({
+            type: r.osm_type,
+            id: r.osm_id,
+            lat: +r.lat,
+            lon: +r.lon,
+            tags: { ...(r.extratags || {}), name: r.name, [r.category]: r.type },
+          })
+          // Keep only places inside the actual area (the box is generous for routes).
+          if (el && pts.some((p) => haversine(p, el) * 1000 <= area.radius * 1.1)) out.push(el)
+        }
+      } catch (e) {
+        if (signal?.aborted) throw e
+      }
+      await wait(1100)
+    }
+  }
+  if (!ok) throw new Error('nominatim down')
+  return out
 }
 
 // ---------- Wikipedia ----------

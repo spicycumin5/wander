@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchJSON } from './http.js'
+import { DAY, cached } from '../lib/persist.js'
 
 // Photo + short summary for a place, from Wikipedia (CORS-enabled, no key).
 // Places that came with a Wikipedia link use it directly; others (most OSM
@@ -11,17 +12,18 @@ export function getDetails(wiki) {
   if (!cache.has(wiki)) {
     const [lang, ...rest] = wiki.split(':')
     const title = encodeURIComponent(rest.join(':').replace(/ /g, '_'))
-    const p = fetchJSON(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${title}`, { timeoutMs: 10000 })
-      .then((d) =>
-        d.type === 'disambiguation'
-          ? null
-          : {
-              extract: d.extract || '',
-              image: d.thumbnail?.source || null,
-              url: d.content_urls?.desktop?.page || null,
-            },
-      )
-      .catch(() => null)
+    const p = cached(
+      'wiki',
+      wiki,
+      30 * DAY,
+      () =>
+        fetchJSON(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${title}`, { timeoutMs: 10000 }).then((d) =>
+          d.type === 'disambiguation'
+            ? null
+            : { extract: (d.extract || '').slice(0, 600), image: d.thumbnail?.source || null, url: d.content_urls?.desktop?.page || null },
+        ),
+      { max: 250 },
+    ).catch(() => null)
     cache.set(wiki, p)
   }
   return cache.get(wiki)
@@ -54,8 +56,12 @@ export function findWiki(place) {
     const want = norm(place.name)
     const p = !want
       ? Promise.resolve(null)
-      : fetchJSON(`https://en.wikipedia.org/w/api.php?${params}`, { timeoutMs: 10000 })
-          .then((d) => {
+      : cached(
+          'wikigeo',
+          key,
+          30 * DAY,
+          () =>
+            fetchJSON(`https://en.wikipedia.org/w/api.php?${params}`, { timeoutMs: 10000 }).then((d) => {
             const pages = d.query?.geosearch || []
             const hit =
               pages.find((g) => norm(g.title) === want) ||
@@ -64,8 +70,9 @@ export function findWiki(place) {
                 return t.length > 3 && want.length > 3 && (t.includes(want) || want.includes(t))
               })
             return hit ? `en:${hit.title}` : null
-          })
-          .catch(() => null)
+            }),
+          { max: 250 },
+        ).catch(() => null)
     cache.set(key, p)
   }
   return cache.get(key)

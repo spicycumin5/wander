@@ -1,4 +1,5 @@
 import { fetchJSON } from './http.js'
+import { DAY, cached } from '../lib/persist.js'
 import { modeOf } from '../lib/geo.js'
 
 // Restaurants, cafés and pubs near a point, via Photon's tag filter (fast, no key).
@@ -28,7 +29,7 @@ export async function findEateries(point, kinds, mode, signal) {
   const radiusKm = modeOf(mode).food
   const key = `${point.lat.toFixed(3)},${point.lng.toFixed(3)},${kinds.join()},${mode}`
   if (!cache.has(key)) {
-    const p = (async () => {
+    const p = cached('food', key, 7 * DAY, async () => {
       const lists = await Promise.allSettled(kinds.map((k) => byKind(k, point, radiusKm, signal)))
       let places = lists.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
       // Nothing that close? Look twice as far once.
@@ -38,7 +39,7 @@ export async function findEateries(point, kinds, mode, signal) {
       }
       const seen = new Set()
       return places.filter((x) => !seen.has(x.id) && seen.add(x.id))
-    })()
+    }, { max: 30, keep: (l) => l.length > 0 })
     cache.set(key, p)
     p.catch(() => cache.delete(key))
   }
